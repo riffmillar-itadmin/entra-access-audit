@@ -1,0 +1,17 @@
+// Break-glass configuration change: a change to a break-glass account or the
+// emergency access group, a change made by a break-glass account, or any
+// Conditional Access policy change. Sev 1. Runs every 5 minutes on rows
+// ingested in the last 5 minutes.
+// Deployed by breakglass-alerts.bicep, which replaces the placeholder below
+// with the accounts' object IDs and the group's, quoted and comma-separated.
+// A user update has an empty displayName, so Target falls back to the UPN,
+// then the ID.
+let watch = dynamic([__WATCHED_OBJECT_IDS__]);
+AuditLogs
+| where ingestion_time() > ago(5m)
+| where OperationName != "Validate user authentication"
+| where TargetResources has_any (watch) or tostring(InitiatedBy.user.id) in (watch) or OperationName has "conditional access policy"
+| project TimeGenerated, OperationName, Result,
+    Initiator = coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName)),
+    Target = coalesce(tostring(TargetResources[0].displayName), tostring(TargetResources[0].userPrincipalName), tostring(TargetResources[0].id)),
+    CorrelationId

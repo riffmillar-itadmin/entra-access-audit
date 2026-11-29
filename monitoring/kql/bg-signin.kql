@@ -1,0 +1,13 @@
+// Break-glass sign-in: any sign-in, interactive or not, successful or not,
+// by a break-glass account. Sev 0. Runs every 5 minutes on rows ingested in
+// the last 5 minutes, so each sign-in alerts once.
+// Deployed by breakglass-alerts.bicep, which replaces the placeholder below
+// with the accounts' object IDs, quoted and comma-separated. To run it by
+// hand in Log Analytics, replace it yourself and widen the ingestion_time()
+// window.
+let bg = dynamic([__BREAK_GLASS_OBJECT_IDS__]);
+union SigninLogs, AADNonInteractiveUserSignInLogs
+| where UserId in (bg)
+| where ingestion_time() > ago(5m)
+| extend Kind = iff(Type == "SigninLogs", "Interactive", "Non-interactive")
+| project TimeGenerated, UserPrincipalName, UserId, Kind, AppDisplayName, IPAddress, ResultType, ResultDescription, ConditionalAccessStatus

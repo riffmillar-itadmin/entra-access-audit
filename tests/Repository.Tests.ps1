@@ -84,10 +84,10 @@ Describe 'Files' {
     It 'keeps every script and data file in ASCII, so 5.1 reads them the same way' {
         # Filtered by extension: Windows PowerShell 5.1 ignores -Include with -LiteralPath.
         $files = @(Get-ChildItem -LiteralPath $Root -Recurse -File | Where-Object {
-                $_.Extension -in '.ps1', '.psd1', '.json' -and $_.FullName -notmatch '[\\/]\.git[\\/]' })
+                $_.Extension -in '.ps1', '.psd1', '.json', '.bicep', '.bicepparam', '.kql' -and $_.FullName -notmatch '[\\/]\.git[\\/]' })
         # Every script, data file and fixture, so a broken filter can't pass vacuously.
         $expected = 0
-        foreach ($filter in '*.ps1', '*.psd1', '*.json') { $expected += @(Get-ChildItem -LiteralPath $Root -Recurse -File -Filter $filter).Count }
+        foreach ($filter in '*.ps1', '*.psd1', '*.json', '*.bicep', '*.bicepparam', '*.kql') { $expected += @(Get-ChildItem -LiteralPath $Root -Recurse -File -Filter $filter).Count }
         $files.Count | Should -Be $expected
         $files.Count | Should -BeGreaterThan 10
         foreach ($f in $files) {

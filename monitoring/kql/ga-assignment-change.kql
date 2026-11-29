@@ -1,0 +1,23 @@
+// Global Administrator assignment change (optional): any account added to or
+// removed from Global Administrator, directly or through PIM, active or
+// eligible. Sev 1. Catches what bg-config-change doesn't: a change to an
+// account that isn't a break-glass account. Runs every 5 minutes on rows
+// ingested in the last 5 minutes.
+// 62e90394-69f5-4237-9190-012177145e10 is Global Administrator's role
+// template ID, the same in every tenant. Member is the user, group or
+// service principal the role was given to or taken from.
+let globalAdmin = "62e90394-69f5-4237-9190-012177145e10";
+AuditLogs
+| where ingestion_time() > ago(5m)
+| where Category == "RoleManagement"
+| where OperationName has_any ("member to role", "member from role")
+| where tostring(TargetResources) has "Global Administrator" or tostring(TargetResources) has globalAdmin
+| mv-apply T = TargetResources on (
+    where tostring(T.type) in ("User", "Group", "ServicePrincipal")
+    | take 1
+    | extend Member = coalesce(tostring(T.userPrincipalName), tostring(T.displayName), tostring(T.id))
+  )
+| project TimeGenerated, OperationName, Result,
+    Initiator = coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName)),
+    Member,
+    CorrelationId

@@ -360,6 +360,17 @@ reports. Reports from before 0.8.0 have no tenant ID; they show as one tenant,
 The template's source is the Power BI project in [powerbi/](powerbi/), plain text
 that Power BI Desktop opens directly (`EntraAccessAudit.pbip`).
 
+## Break-glass alerts
+
+TEN-06 checks your break-glass accounts each time the audit runs. To hear
+about them between runs, [`monitoring/`](monitoring/README.md) has a Bicep
+template, and the same template built as ARM JSON. It deploys Azure Monitor
+alerts that email you within minutes when a break-glass account signs in,
+when one or its group is changed, or when a Conditional Access policy changes.
+An optional third alert covers any Global Administrator assignment change.
+The alerts need a Log Analytics workspace that receives Entra ID's sign-in and
+audit logs, which needs Entra ID P1 or P2. The audit itself doesn't use them.
+
 ## Compatibility
 
 - Windows PowerShell 5.1 and PowerShell 7. The tests run on both.
@@ -426,6 +437,7 @@ tests and I decide what ships.
 
 | Version | Date | Changes |
 | --- | --- | --- |
+| 1.1.0 | 2026-11-29 | Break-glass alerts in `monitoring/`: a Bicep template (and the ARM JSON built from it) for an email action group and two Azure Monitor log search alerts, any break-glass sign-in (Sev 0) and any change to or by a break-glass account, its group or a Conditional Access policy (Sev 1), plus an optional alert on any Global Administrator assignment change. The KQL queries, example parameters for the fictional Westmark tenant and a README with prerequisites, cost and test steps. Tests check the template against the queries and that the built JSON is current. |
 | 1.0.2 | 2026-11-27 | Fix: TEN-06 counted a failed sign-in attempt as a test of a break-glass account, so an account that had never signed in successfully stopped being flagged once someone tried it. It now counts only a successful sign-in, and says when there were attempts but none succeeded. Found in a live break-glass drill. TEN-06's warnings say Microsoft Graph can take up to 24 hours to show a sign-in (they said a few hours). Regression tests, including one for dates that arrive as DateTime on PowerShell 7. |
 | 1.0.1 | 2026-11-25 | Fix: a relative `-OutputPath`, such as `.\Audits`, was resolved against the folder PowerShell started in rather than the current folder, so the reports failed to write ("Could not find a part of the path") or went to the wrong place. Regression tests for the script and the module. |
 | 1.0.0 | 2026-11-25 | First public release, and on the PowerShell Gallery as `EntraAccessAudit`: `Install-Module EntraAccessAudit`. Getting started covers the Gallery and GitHub. Dependabot keeps the workflow's GitHub Actions up to date. |
