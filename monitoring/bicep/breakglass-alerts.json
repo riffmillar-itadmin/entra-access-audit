@@ -1,0 +1,286 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "languageVersion": "2.0",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "12091983250466967240"
+    }
+  },
+  "functions": [
+    {
+      "namespace": "__bicep",
+      "members": {
+        "dimensions": {
+          "parameters": [
+            {
+              "type": "array",
+              "name": "names"
+            }
+          ],
+          "output": {
+            "type": "array",
+            "value": "[map(parameters('names'), lambda('n', createObject('name', lambdaVariables('n'), 'operator', 'Include', 'values', createArray('*'))))]"
+          }
+        }
+      }
+    }
+  ],
+  "parameters": {
+    "workspaceResourceId": {
+      "type": "string",
+      "metadata": {
+        "description": "Resource ID of the Log Analytics workspace that receives SignInLogs, NonInteractiveUserSignInLogs and AuditLogs from Entra ID."
+      }
+    },
+    "breakGlassObjectIds": {
+      "type": "array",
+      "minLength": 1,
+      "metadata": {
+        "description": "Object IDs of the break-glass accounts."
+      }
+    },
+    "emergencyAccessGroupId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Object ID of the group that holds the break-glass accounts, if there is one. Changes to it raise bg-config-change."
+      }
+    },
+    "notificationEmails": {
+      "type": "array",
+      "minLength": 1,
+      "metadata": {
+        "description": "Email addresses the alerts go to."
+      }
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": {
+        "description": "Region for the alert rules. The workspace region is a good choice."
+      }
+    },
+    "actionGroupName": {
+      "type": "string",
+      "defaultValue": "ag-break-glass",
+      "metadata": {
+        "description": "Name of the action group."
+      }
+    },
+    "actionGroupShortName": {
+      "type": "string",
+      "defaultValue": "breakglass",
+      "maxLength": 12,
+      "metadata": {
+        "description": "Short name of the action group, shown in emails and texts. At most 12 characters."
+      }
+    },
+    "ruleNamePrefix": {
+      "type": "string",
+      "defaultValue": "bg",
+      "metadata": {
+        "description": "Prefix for the rule names."
+      }
+    },
+    "subjectPrefix": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Text put before every email subject, such as \"[LAB] \". Empty by default."
+      }
+    },
+    "enableGaAssignmentAlert": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Also alert on any Global Administrator assignment change, not only changes that touch a break-glass account."
+      }
+    }
+  },
+  "variables": {
+    "$fxv#0": "// Break-glass sign-in: any sign-in, interactive or not, successful or not,\n// by a break-glass account. Sev 0. Runs every 5 minutes on rows ingested in\n// the last 5 minutes, so each sign-in alerts once.\n// Deployed by breakglass-alerts.bicep, which replaces the placeholder below\n// with the accounts' object IDs, quoted and comma-separated. To run it by\n// hand in Log Analytics, replace it yourself and widen the ingestion_time()\n// window.\nlet bg = dynamic([__BREAK_GLASS_OBJECT_IDS__]);\nunion SigninLogs, AADNonInteractiveUserSignInLogs\n| where UserId in (bg)\n| where ingestion_time() > ago(5m)\n| extend Kind = iff(Type == \"SigninLogs\", \"Interactive\", \"Non-interactive\")\n| project TimeGenerated, UserPrincipalName, UserId, Kind, AppDisplayName, IPAddress, ResultType, ResultDescription, ConditionalAccessStatus\n",
+    "$fxv#1": "// Break-glass configuration change: a change to a break-glass account or the\n// emergency access group, a change made by a break-glass account, or any\n// Conditional Access policy change. Sev 1. Runs every 5 minutes on rows\n// ingested in the last 5 minutes.\n// Deployed by breakglass-alerts.bicep, which replaces the placeholder below\n// with the accounts' object IDs and the group's, quoted and comma-separated.\n// A user update has an empty displayName, so Target falls back to the UPN,\n// then the ID.\nlet watch = dynamic([__WATCHED_OBJECT_IDS__]);\nAuditLogs\n| where ingestion_time() > ago(5m)\n| where OperationName != \"Validate user authentication\"\n| where TargetResources has_any (watch) or tostring(InitiatedBy.user.id) in (watch) or OperationName has \"conditional access policy\"\n| project TimeGenerated, OperationName, Result,\n    Initiator = coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName)),\n    Target = coalesce(tostring(TargetResources[0].displayName), tostring(TargetResources[0].userPrincipalName), tostring(TargetResources[0].id)),\n    CorrelationId\n",
+    "quotedBreakGlassIds": "[join(map(parameters('breakGlassObjectIds'), lambda('id', format('\"{0}\"', lambdaVariables('id')))), ', ')]",
+    "watchedIds": "[if(empty(parameters('emergencyAccessGroupId')), variables('quotedBreakGlassIds'), format('{0}, \"{1}\"', variables('quotedBreakGlassIds'), parameters('emergencyAccessGroupId')))]",
+    "signInQuery": "[replace(variables('$fxv#0'), '__BREAK_GLASS_OBJECT_IDS__', variables('quotedBreakGlassIds'))]",
+    "configChangeQuery": "[replace(variables('$fxv#1'), '__WATCHED_OBJECT_IDS__', variables('watchedIds'))]",
+    "gaAssignmentQuery": "// Global Administrator assignment change (optional): any account added to or\n// removed from Global Administrator, directly or through PIM, active or\n// eligible. Sev 1. Catches what bg-config-change doesn't: a change to an\n// account that isn't a break-glass account. Runs every 5 minutes on rows\n// ingested in the last 5 minutes.\n// 62e90394-69f5-4237-9190-012177145e10 is Global Administrator's role\n// template ID, the same in every tenant. Member is the user, group or\n// service principal the role was given to or taken from.\nlet globalAdmin = \"62e90394-69f5-4237-9190-012177145e10\";\nAuditLogs\n| where ingestion_time() > ago(5m)\n| where Category == \"RoleManagement\"\n| where OperationName has_any (\"member to role\", \"member from role\")\n| where tostring(TargetResources) has \"Global Administrator\" or tostring(TargetResources) has globalAdmin\n| mv-apply T = TargetResources on (\n    where tostring(T.type) in (\"User\", \"Group\", \"ServicePrincipal\")\n    | take 1\n    | extend Member = coalesce(tostring(T.userPrincipalName), tostring(T.displayName), tostring(T.id))\n  )\n| project TimeGenerated, OperationName, Result,\n    Initiator = coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName)),\n    Member,\n    CorrelationId\n",
+    "timing": {
+      "evaluationFrequency": "PT5M",
+      "windowSize": "PT1H"
+    },
+    "subjectValues": "${data.alertContext.condition.allOf[0].dimensions[0].value} | ${data.alertContext.condition.allOf[0].dimensions[1].value} | ${data.alertContext.condition.allOf[0].dimensions[2].value}"
+  },
+  "resources": {
+    "actionGroup": {
+      "type": "Microsoft.Insights/actionGroups",
+      "apiVersion": "2023-01-01",
+      "name": "[parameters('actionGroupName')]",
+      "location": "global",
+      "properties": {
+        "copy": [
+          {
+            "name": "emailReceivers",
+            "count": "[length(parameters('notificationEmails'))]",
+            "input": {
+              "name": "[format('email-{0}', add(copyIndex('emailReceivers'), 1))]",
+              "emailAddress": "[parameters('notificationEmails')[copyIndex('emailReceivers')]]",
+              "useCommonAlertSchema": true
+            }
+          }
+        ],
+        "groupShortName": "[parameters('actionGroupShortName')]",
+        "enabled": true
+      }
+    },
+    "signInRule": {
+      "type": "Microsoft.Insights/scheduledQueryRules",
+      "apiVersion": "2023-12-01",
+      "name": "[format('{0}-signin', parameters('ruleNamePrefix'))]",
+      "location": "[parameters('location')]",
+      "kind": "LogAlert",
+      "properties": {
+        "displayName": "[format('{0}-signin', parameters('ruleNamePrefix'))]",
+        "description": "Any sign-in by a break-glass account, interactive or not, successful or not.",
+        "severity": 0,
+        "enabled": true,
+        "scopes": [
+          "[parameters('workspaceResourceId')]"
+        ],
+        "evaluationFrequency": "[variables('timing').evaluationFrequency]",
+        "windowSize": "[variables('timing').windowSize]",
+        "criteria": {
+          "allOf": [
+            {
+              "query": "[variables('signInQuery')]",
+              "timeAggregation": "Count",
+              "operator": "GreaterThan",
+              "threshold": 0,
+              "dimensions": "[__bicep.dimensions(createArray('Kind', 'ResultType', 'UserPrincipalName'))]",
+              "failingPeriods": {
+                "numberOfEvaluationPeriods": 1,
+                "minFailingPeriodsToAlert": 1
+              }
+            }
+          ]
+        },
+        "autoMitigate": true,
+        "actions": {
+          "actionGroups": [
+            "[resourceId('Microsoft.Insights/actionGroups', parameters('actionGroupName'))]"
+          ],
+          "actionProperties": {
+            "Email.Subject": "[format('{0}CRITICAL: Break-glass sign-in: {1}', parameters('subjectPrefix'), variables('subjectValues'))]"
+          }
+        }
+      },
+      "dependsOn": [
+        "actionGroup"
+      ]
+    },
+    "configChangeRule": {
+      "type": "Microsoft.Insights/scheduledQueryRules",
+      "apiVersion": "2023-12-01",
+      "name": "[format('{0}-config-change', parameters('ruleNamePrefix'))]",
+      "location": "[parameters('location')]",
+      "kind": "LogAlert",
+      "properties": {
+        "displayName": "[format('{0}-config-change', parameters('ruleNamePrefix'))]",
+        "description": "A change to or by a break-glass account, to the emergency access group, or to any Conditional Access policy.",
+        "severity": 1,
+        "enabled": true,
+        "scopes": [
+          "[parameters('workspaceResourceId')]"
+        ],
+        "evaluationFrequency": "[variables('timing').evaluationFrequency]",
+        "windowSize": "[variables('timing').windowSize]",
+        "criteria": {
+          "allOf": [
+            {
+              "query": "[variables('configChangeQuery')]",
+              "timeAggregation": "Count",
+              "operator": "GreaterThan",
+              "threshold": 0,
+              "dimensions": "[__bicep.dimensions(createArray('Initiator', 'OperationName', 'Target'))]",
+              "failingPeriods": {
+                "numberOfEvaluationPeriods": 1,
+                "minFailingPeriodsToAlert": 1
+              }
+            }
+          ]
+        },
+        "autoMitigate": true,
+        "actions": {
+          "actionGroups": [
+            "[resourceId('Microsoft.Insights/actionGroups', parameters('actionGroupName'))]"
+          ],
+          "actionProperties": {
+            "Email.Subject": "[format('{0}Break-glass configuration change: {1}', parameters('subjectPrefix'), variables('subjectValues'))]"
+          }
+        }
+      },
+      "dependsOn": [
+        "actionGroup"
+      ]
+    },
+    "gaAssignmentRule": {
+      "condition": "[parameters('enableGaAssignmentAlert')]",
+      "type": "Microsoft.Insights/scheduledQueryRules",
+      "apiVersion": "2023-12-01",
+      "name": "[format('{0}-ga-assignment-change', parameters('ruleNamePrefix'))]",
+      "location": "[parameters('location')]",
+      "kind": "LogAlert",
+      "properties": {
+        "displayName": "[format('{0}-ga-assignment-change', parameters('ruleNamePrefix'))]",
+        "description": "Any account added to or removed from Global Administrator, directly or through PIM.",
+        "severity": 1,
+        "enabled": true,
+        "scopes": [
+          "[parameters('workspaceResourceId')]"
+        ],
+        "evaluationFrequency": "[variables('timing').evaluationFrequency]",
+        "windowSize": "[variables('timing').windowSize]",
+        "criteria": {
+          "allOf": [
+            {
+              "query": "[variables('gaAssignmentQuery')]",
+              "timeAggregation": "Count",
+              "operator": "GreaterThan",
+              "threshold": 0,
+              "dimensions": "[__bicep.dimensions(createArray('Initiator', 'Member', 'OperationName'))]",
+              "failingPeriods": {
+                "numberOfEvaluationPeriods": 1,
+                "minFailingPeriodsToAlert": 1
+              }
+            }
+          ]
+        },
+        "autoMitigate": true,
+        "actions": {
+          "actionGroups": [
+            "[resourceId('Microsoft.Insights/actionGroups', parameters('actionGroupName'))]"
+          ],
+          "actionProperties": {
+            "Email.Subject": "[format('{0}Global Administrator assignment change: {1}', parameters('subjectPrefix'), variables('subjectValues'))]"
+          }
+        }
+      },
+      "dependsOn": [
+        "actionGroup"
+      ]
+    }
+  },
+  "outputs": {
+    "actionGroupId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Insights/actionGroups', parameters('actionGroupName'))]"
+    },
+    "ruleIds": {
+      "type": "array",
+      "value": "[concat(createArray(resourceId('Microsoft.Insights/scheduledQueryRules', format('{0}-signin', parameters('ruleNamePrefix'))), resourceId('Microsoft.Insights/scheduledQueryRules', format('{0}-config-change', parameters('ruleNamePrefix')))), if(parameters('enableGaAssignmentAlert'), createArray(resourceId('Microsoft.Insights/scheduledQueryRules', format('{0}-ga-assignment-change', parameters('ruleNamePrefix')))), createArray()))]"
+    }
+  }
+}

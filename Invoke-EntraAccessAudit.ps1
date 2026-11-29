@@ -183,6 +183,13 @@
                        successful sign-in, and says when there were
                        attempts but none succeeded. Its warnings say Graph
                        can take up to 24 hours to show a sign-in.
+    1.1.0  2026-11-29  Break-glass alerts in monitoring/: a Bicep template
+                       and its ARM JSON for Azure Monitor alerts on any
+                       break-glass sign-in, any change to or by a
+                       break-glass account, its group or a Conditional
+                       Access policy, and optionally any Global
+                       Administrator assignment change; the KQL queries,
+                       example parameters and a README.
 #>
 
 [CmdletBinding()]
@@ -199,7 +206,7 @@ param(
 
 Set-StrictMode -Version Latest
 
-$EntraAccessAuditVersion = '1.0.2'
+$EntraAccessAuditVersion = '1.1.0'
 $SnapshotSchemaVersion = 7
 
 # The delegated scopes the collector asks for. All read-only.
