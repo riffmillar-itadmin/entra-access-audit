@@ -45,7 +45,7 @@ BeforeAll {
 }
 
 Describe 'Break-glass alert queries' {
-    It 'keeps only rows ingested since the last run, so an event alerts once' {
+    It 'keeps only rows ingested in the last 5 minutes, so a check that runs on time counts a row once' {
         foreach ($name in $Queries.Keys) {
             $Queries[$name] | Should -Match '(?m)^\| where ingestion_time\(\) > ago\(5m\)$' -Because $name
         }
@@ -58,6 +58,12 @@ Describe 'Break-glass alert queries' {
                 $q | Should -Match "(?m)\b$d\b" -Because "$($r.Query) splits on $d"
             }
         }
+    }
+
+    It 'reports when a sign-in happened, not when it was logged' {
+        # Regression from the lab: some results were logged 20 to 40 minutes
+        # after the sign-in, and TimeGenerated was read as the sign-in time.
+        $Queries['bg-signin'] | Should -Match '(?m)^\| project SignInTime = todatetime\(CreatedDateTime\), Ingested = ingestion_time\(\),'
     }
 
     It 'leaves the account IDs as placeholders for the template to fill in' {

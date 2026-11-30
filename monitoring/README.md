@@ -88,8 +88,20 @@ place for the details.
 
 - **About 5 minutes from event to email**, as tested: the rules run every
   5 minutes, and log ingestion adds a few minutes.
-- **One email per event.** A query keeps only rows ingested in the last
-  5 minutes, although its window is an hour, so a row isn't counted twice.
+- **Some sign-in results arrive late.** Entra ID logs some results 20 to
+  40 minutes after the sign-in (in testing, 50074 and 50140), so their email
+  comes that late and can look like a new sign-in. The query results show
+  `SignInTime`, when the sign-in happened, beside `Ingested`, when the row
+  reached the workspace. Read `SignInTime`, not `TimeGenerated`, as the time
+  of the sign-in.
+- **Usually one email per event.** A query keeps only rows ingested in the
+  last 5 minutes, although its window is an hour, so a row isn't counted
+  twice by checks that run on time. Azure sometimes runs a check late, and
+  the 5 minutes count from when the query runs, so a late check and the next
+  one can both match a row. That sends two emails with different Alert IDs,
+  for evaluation windows 5 minutes apart. In testing it happened with a row
+  logged 30 minutes late. The templates accept the occasional duplicate:
+  muting repeats would also hide a real second sign-in.
 - **Repeats.** The rules resolve automatically, which makes them stateful. An
   alert that has fired doesn't fire again, for the same combination of
   dimension values, until it resolves after runs with no new matching rows
@@ -110,9 +122,8 @@ sends to the workspace.
 ## Test the alerts
 
 Do this after deploying and after any licence change. Use a separate browser
-profile, or a different browser, for the break-glass account, not a private
-window in your everyday profile: in testing, private-window sessions resumed
-and signed in again after their windows were closed.
+profile, or a different browser, for the break-glass account, and revoke its
+sessions when you're done (step 4), so no session is left signed in.
 
 1. **Sign-in:** make a failed sign-in with a break-glass account, for example
    with a wrong password. Expect one `CRITICAL: Break-glass sign-in` email
@@ -127,8 +138,11 @@ and signed in again after their windows were closed.
    **Revoke sessions**, or `Revoke-MgUserSignInSession`). Expect two more
    `Break-glass configuration change` emails, one for
    `Update StsRefreshTokenValidFrom Timestamp` and one for `Update user`.
-5. **Watch for about 30 minutes.** A late sign-in alert whose `CorrelationId`
-   matches your test means a session survived; revoke it again.
+5. **Watch for about 40 minutes.** Late results from your test can still send
+   emails (see [Timing and repeats](#timing-and-repeats)). Check the
+   `SignInTime` in the alert's query results: a sign-in from before you
+   revoked the sessions is your test, logged late. One after it means a
+   session survived; revoke the sessions again.
 
 To see whether the rows are arriving, run this in the workspace:
 

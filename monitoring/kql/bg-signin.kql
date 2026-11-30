@@ -1,6 +1,9 @@
 // Break-glass sign-in: any sign-in, interactive or not, successful or not,
 // by a break-glass account. Sev 0. Runs every 5 minutes on rows ingested in
-// the last 5 minutes, so each sign-in alerts once.
+// the last 5 minutes, so a sign-in usually sends one email. When Azure runs a
+// check late, two checks can match the same row and send two emails.
+// SignInTime is when the sign-in happened. Some results, such as 50074 and
+// 50140, are logged 20 to 40 minutes later, so their email comes that late.
 // Deployed by breakglass-alerts.bicep, which replaces the placeholder below
 // with the accounts' object IDs, quoted and comma-separated. To run it by
 // hand in Log Analytics, replace it yourself and widen the ingestion_time()
@@ -10,4 +13,4 @@ union SigninLogs, AADNonInteractiveUserSignInLogs
 | where UserId in (bg)
 | where ingestion_time() > ago(5m)
 | extend Kind = iff(Type == "SigninLogs", "Interactive", "Non-interactive")
-| project TimeGenerated, UserPrincipalName, UserId, Kind, AppDisplayName, IPAddress, ResultType, ResultDescription, ConditionalAccessStatus
+| project SignInTime = todatetime(CreatedDateTime), Ingested = ingestion_time(), TimeGenerated, UserPrincipalName, UserId, Kind, AppDisplayName, IPAddress, ResultType, ResultDescription, ConditionalAccessStatus

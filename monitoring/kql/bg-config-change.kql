@@ -1,7 +1,8 @@
 // Break-glass configuration change: a change to a break-glass account or the
 // emergency access group, a change made by a break-glass account, or any
 // Conditional Access policy change. Sev 1. Runs every 5 minutes on rows
-// ingested in the last 5 minutes.
+// ingested in the last 5 minutes, so a change usually sends one email (two
+// when Azure runs a check late).
 // Deployed by breakglass-alerts.bicep, which replaces the placeholder below
 // with the accounts' object IDs and the group's, quoted and comma-separated.
 // A user update has an empty displayName, so Target falls back to the UPN,

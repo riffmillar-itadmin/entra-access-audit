@@ -58,7 +58,9 @@ var configChangeQuery = replace(loadTextContent('../kql/bg-config-change.kql'), 
 var gaAssignmentQuery = loadTextContent('../kql/ga-assignment-change.kql')
 
 // Evaluated every 5 minutes. Each query keeps only rows ingested in the last
-// 5 minutes, so an event alerts once even though the window is an hour.
+// 5 minutes, although the window is an hour, so an event usually alerts once.
+// ago() counts from when the query runs, not from the check's window, so a
+// check that Azure runs late can match a row the next check matches too.
 var timing = {
   evaluationFrequency: 'PT5M'
   windowSize: 'PT1H'
