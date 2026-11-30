@@ -197,6 +197,11 @@
                        sign-in. Its warnings say "no sign-in recorded by
                        Microsoft Graph" rather than "never tested", and drop
                        the 24-hour claim. Snapshot schema 8.
+    1.2.1  2026-11-30  Break-glass alerts: bg-signin shows when a sign-in
+                       happened (SignInTime, from CreatedDateTime) and when
+                       it was logged; the README says some results arrive
+                       20 to 40 minutes late, and a check Azure runs late
+                       can send a second email. No audit changes.
 #>
 
 [CmdletBinding()]
@@ -213,7 +218,7 @@ param(
 
 Set-StrictMode -Version Latest
 
-$EntraAccessAuditVersion = '1.2.0'
+$EntraAccessAuditVersion = '1.2.1'
 $SnapshotSchemaVersion = 8
 
 # The delegated scopes the collector asks for. All read-only.
