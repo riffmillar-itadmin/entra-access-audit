@@ -89,7 +89,7 @@ writes only its report files, and a snapshot when you ask for one.
 | Scope | What it reads |
 | --- | --- |
 | `User.Read.All` | Users and guests, enabled state, creation date, on-premises sync, invitation state, and where each signs in from (its identities) |
-| `AuditLog.Read.All` | Sign-in activity, the MFA registration report, and role changes in the directory audit log |
+| `AuditLog.Read.All` | Sign-in activity, each break-glass account's latest sign-ins from the sign-in log, the MFA registration report, and role changes in the directory audit log |
 | `RoleManagement.Read.Directory` | Directory role definitions, assignments, PIM eligibility and schedules, and PIM's activation settings for each role |
 | `Application.Read.All` | App registrations and enterprise apps (service principals): their secrets, certificates, owners, publisher and state, and Graph permissions granted to apps |
 | `Policy.Read.All` | Conditional Access policies, security defaults, the authorization policy (user consent, default user permissions, guest settings), the authentication methods policy and the default cross-tenant access settings |
@@ -115,6 +115,7 @@ Some of this data needs a premium licence:
 | Data | Needs | Checks that use it |
 | --- | --- | --- |
 | Sign-in activity | Microsoft Entra ID P1 | STALE-01, STALE-02, STALE-03, and TEN-06's test sign-in |
+| Sign-in log | Microsoft Entra ID P1 | TEN-06's test sign-in (Microsoft keeps 30 days) |
 | MFA registration report | Microsoft Entra ID P1 | ROLE-05, MFA-01, MFA-02, MFA-03 |
 | Conditional Access policies | Microsoft Entra ID P1 | CA-01 to CA-05, and TEN-06's exclusion check |
 | PIM eligibility and schedules | Microsoft Entra ID P2 | ROLE-01, ROLE-02, ROLE-07 (see below), ROLE-08, ROLE-10 |
@@ -183,7 +184,7 @@ expired or been suspended. Two cases are different:
 | TEN-03 | Tenant settings | Medium | Guest access and invitations | Warn when guests have the same directory access as members, anyone including guests can invite guests, or anyone with a verified email can join. |
 | TEN-04 | Tenant settings | Medium | Text message and voice call sign-in methods | Warn for each enabled in the authentication methods policy, and notes when the legacy MFA and SSPR settings still apply. |
 | TEN-05 | Tenant settings | Low | Cross-tenant access defaults | Warn when the defaults allow B2B direct connect, or redeem invitations automatically, for every other organization. |
-| TEN-06 | Tenant settings | High | Break-glass accounts | Fail for a `BreakGlassAccounts` account that is missing, disabled, synced from on-premises, not an active Global Administrator, or reached by an enforced Conditional Access policy. Warn when one hasn't signed in successfully within 90 days (a failed attempt isn't a test), when it can't be told whether a policy reaches one, and when none or only one is listed. |
+| TEN-06 | Tenant settings | High | Break-glass accounts | Fail for a `BreakGlassAccounts` account that is missing, disabled, synced from on-premises, not an active Global Administrator, or reached by an enforced Conditional Access policy. Warn when one hasn't signed in successfully within 90 days, by its sign-in activity or the sign-in log (a failed attempt isn't a test), when it can't be told whether a policy reaches one, and when none or only one is listed. |
 | TEN-07 | Tenant settings | Medium | Entra ID P1 or P2 ending | Warn when the only subscriptions carrying P1 or P2 are trials ending within `LicenceExpiryDays` (30), naming the checks that will be Skipped. Fail when they have expired (grace period) or been suspended. A paid subscription's renewal date doesn't count. |
 
 Privileged roles are Global Administrator and the other built-in roles that
@@ -270,8 +271,14 @@ is enabled and cloud-only, holds Global Administrator actively (not only
 eligible through PIM), is outside every enforced Conditional Access policy,
 directly or through an excluded group or role, and has signed in successfully
 within 90 days, so you know it works. A failed sign-in attempt doesn't count.
-It warns when fewer than two are listed. Microsoft Graph can take up to 24
-hours to show a sign-in, so run the audit a day after a test.
+It warns when fewer than two are listed.
+
+For the test sign-in, TEN-06 reads two sources. The users' `signInActivity`
+covers 90 days and more, but in testing it took more than a day to show a
+sign-in, and it isn't updated for every sign-in. The sign-in log is near real
+time, but Microsoft keeps only 30 days of it. TEN-06 takes the latest success
+from either. Without the sign-in log (it needs P1 or P2), a test from the last
+day or two may not show yet: run the audit again later before testing again.
 
 A setting the script doesn't know stops the run, so a misspelt one can't be
 silently ignored.
@@ -437,6 +444,7 @@ tests and I decide what ships.
 
 | Version | Date | Changes |
 | --- | --- | --- |
+| 1.2.0 | 2026-11-30 | TEN-06 confirms a break-glass test sign-in from the sign-in log too, not only from `signInActivity`, which in a live drill took more than a day to show a sign-in. The collector reads each listed break-glass account's latest sign-in and latest successful sign-in, keeping only the date, app and result. When the log shows a success `signInActivity` hasn't caught up with, the summary says so. Warnings say "no sign-in recorded by Microsoft Graph" rather than "never tested", and no longer promise 24 hours. No new scope: the sign-in log is read with `AuditLog.Read.All`, and needs P1 or P2. Snapshot schema 8; on older snapshots TEN-06 says the sign-in log wasn't collected. |
 | 1.1.0 | 2026-11-29 | Break-glass alerts in `monitoring/`: a Bicep template (and the ARM JSON built from it) for an email action group and two Azure Monitor log search alerts, any break-glass sign-in (Sev 0) and any change to or by a break-glass account, its group or a Conditional Access policy (Sev 1), plus an optional alert on any Global Administrator assignment change. The KQL queries, example parameters for the fictional Westmark tenant and a README with prerequisites, cost and test steps. Tests check the template against the queries and that the built JSON is current. |
 | 1.0.2 | 2026-11-27 | Fix: TEN-06 counted a failed sign-in attempt as a test of a break-glass account, so an account that had never signed in successfully stopped being flagged once someone tried it. It now counts only a successful sign-in, and says when there were attempts but none succeeded. Found in a live break-glass drill. TEN-06's warnings say Microsoft Graph can take up to 24 hours to show a sign-in (they said a few hours). Regression tests, including one for dates that arrive as DateTime on PowerShell 7. |
 | 1.0.1 | 2026-11-25 | Fix: a relative `-OutputPath`, such as `.\Audits`, was resolved against the folder PowerShell started in rather than the current folder, so the reports failed to write ("Could not find a part of the path") or went to the wrong place. Regression tests for the script and the module. |

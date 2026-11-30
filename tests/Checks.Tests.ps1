@@ -1273,8 +1273,8 @@ Describe 'Tenant settings' {
         $r = (Get-Result (Get-Fixture))['TEN-06']
         $r.Status | Should -Be 'Warn'
         @($r.Findings | ForEach-Object { "$($_.Subject): $($_.Detail)" }) | Should -Be @(
-            'bg.one@westmark.example: Last signed in successfully 2026-01-15. Test it at least every 90 days. Microsoft Graph can take up to 24 hours to show a sign-in.'
-            'bg.two@westmark.example: No sign-in recorded, so it has never been tested. Test it at least every 90 days. Microsoft Graph can take up to 24 hours to show a sign-in.'
+            'bg.one@westmark.example: Last signed in successfully 2026-01-15. Test it at least every 90 days. Checked signInActivity and the sign-in log, which keeps 30 days.'
+            'bg.two@westmark.example: No sign-in recorded by Microsoft Graph, so a test isn''t confirmed. Test it at least every 90 days. Checked signInActivity and the sign-in log, which keeps 30 days.'
         )
     }
 
@@ -1287,7 +1287,7 @@ Describe 'Tenant settings' {
         $r = (Get-Result $s)['TEN-06']
         $r.Status | Should -Be 'Warn'
         @($r.Findings | ForEach-Object { "$($_.Subject): $($_.Detail)" }) | Should -Be @(
-            'bg.two@westmark.example: Sign-in attempted 2026-10-31, but no successful sign-in is recorded, so it hasn''t been shown to work. Test it at least every 90 days. Microsoft Graph can take up to 24 hours to show a sign-in.'
+            'bg.two@westmark.example: Sign-in attempted 2026-10-31, but no successful sign-in is recorded by Microsoft Graph, so it hasn''t been shown to work. Test it at least every 90 days. Checked signInActivity and the sign-in log, which keeps 30 days.'
         )
     }
 
@@ -1306,11 +1306,75 @@ Describe 'Tenant settings' {
         (Get-Result $s)['TEN-06'].Status | Should -Be 'Warn'
     }
 
-    It 'TEN-06 says the test sign-in was not checked without sign-in activity' {
-        $s = Get-Fixture; Set-NotCollected $s 'SignIns'
+    It 'TEN-06 says the test sign-in was not checked without sign-in activity or the sign-in log' {
+        $s = Get-Fixture; Set-NotCollected $s 'SignIns'; Set-NotCollected $s 'BreakGlassSignIns'
         $r = (Get-Result $s)['TEN-06']
         $r.Status | Should -Be 'Pass'
-        $r.Summary | Should -Match 'Conditional Access policy\. Sign-in activity wasn''t collected, so the last test sign-in wasn''t checked\.$'
+        $r.Summary | Should -Match 'Conditional Access policy\. Sign-in activity and the sign-in log weren''t collected, so the last test sign-in wasn''t checked\.$'
+    }
+
+    It 'TEN-06 passes on a test sign-in the sign-in log shows and signInActivity doesn''t yet' {
+        # signInActivity took more than a day to show a live drill, and missed
+        # some sign-ins altogether; the sign-in log had it at once.
+        $s = Get-Fixture
+        $s.Datasets.BreakGlassSignIns.Items = @(
+            [pscustomobject]@{ id = 'si1'; createdDateTime = '2026-10-31T00:57:45Z'; userId = (Get-UserId $s 'bg.one@westmark.example'); userPrincipalName = 'bg.one@westmark.example'; appDisplayName = 'Azure Portal'; errorCode = 0; failureReason = $null }
+            [pscustomobject]@{ id = 'si2'; createdDateTime = '2026-10-30T08:00:00Z'; userId = (Get-UserId $s 'bg.two@westmark.example'); userPrincipalName = 'bg.two@westmark.example'; appDisplayName = 'Azure Portal'; errorCode = 0; failureReason = $null })
+        $r = (Get-Result $s)['TEN-06']
+        $r.Status | Should -Be 'Pass'
+        $r.Summary | Should -Match 'signed in successfully within 90 days\. The sign-in log shows a successful sign-in by bg\.one@westmark\.example on 2026-10-31 that signInActivity doesn''t show yet\. The sign-in log shows a successful sign-in by bg\.two@westmark\.example on 2026-10-30 that signInActivity doesn''t show yet\.$'
+    }
+
+    It 'TEN-06 counts a successful sign-in in the log behind a later failure, and only for its own account' {
+        $s = Get-Fixture; Set-BreakGlassTested $s
+        $one = Get-UserId $s 'bg.one@westmark.example'
+        $u = Get-FixtureItem $s 'Users' 'userPrincipalName' 'bg.one@westmark.example'
+        $u.signInActivity.lastSuccessfulSignInDateTime = '2026-01-15T10:00:00Z'
+        $s.Datasets.BreakGlassSignIns.Items = @(
+            [pscustomobject]@{ id = 'si1'; createdDateTime = '2026-10-31T01:15:35Z'; userId = $one; userPrincipalName = 'bg.one@westmark.example'; appDisplayName = 'Azure Portal'; errorCode = 50140; failureReason = 'Keep me signed in interrupt' }
+            [pscustomobject]@{ id = 'si2'; createdDateTime = '2026-10-31T00:57:45Z'; userId = $one; userPrincipalName = 'bg.one@westmark.example'; appDisplayName = 'Azure Portal'; errorCode = 0; failureReason = $null }
+            [pscustomobject]@{ id = 'si3'; createdDateTime = '2026-10-31T02:00:00Z'; userId = '00000000-0000-4000-8000-000000000777'; userPrincipalName = 'someone@westmark.example'; appDisplayName = 'Azure Portal'; errorCode = 0; failureReason = $null })
+        $r = (Get-Result $s)['TEN-06']
+        $r.Status | Should -Be 'Pass'
+        $r.Summary | Should -Match 'bg\.one@westmark\.example on 2026-10-31'
+        $r.Summary | Should -Not -Match 'bg\.two'
+    }
+
+    It 'TEN-06 warns on a break-glass account whose logged sign-ins all failed, naming the error' {
+        $s = Get-Fixture; Set-BreakGlassTested $s
+        $two = Get-FixtureItem $s 'Users' 'userPrincipalName' 'bg.two@westmark.example'
+        $two.signInActivity.lastSuccessfulSignInDateTime = $null
+        $two.signInActivity.lastSignInDateTime = '2026-10-15T09:00:00Z'
+        $s.Datasets.BreakGlassSignIns.Items = @(
+            [pscustomobject]@{ id = 'si1'; createdDateTime = '2026-10-31T01:36:00Z'; userId = $two.id; userPrincipalName = 'bg.two@westmark.example'; appDisplayName = 'Azure Portal'; errorCode = 50074; failureReason = 'Strong authentication is required.' })
+        $r = (Get-Result $s)['TEN-06']
+        $r.Status | Should -Be 'Warn'
+        @($r.Findings | ForEach-Object { "$($_.Subject): $($_.Detail)" }) | Should -Be @(
+            'bg.two@westmark.example: Sign-in attempted 2026-10-31 (error 50074), but no successful sign-in is recorded by Microsoft Graph, so it hasn''t been shown to work. Test it at least every 90 days. Checked signInActivity and the sign-in log, which keeps 30 days.'
+        )
+    }
+
+    It 'TEN-06 says when the sign-in log wasn''t collected, and judges by signInActivity alone' {
+        $s = Get-Fixture; Set-NotCollected $s 'BreakGlassSignIns'
+        $r = (Get-Result $s)['TEN-06']
+        $r.Status | Should -Be 'Warn'
+        $r.Summary | Should -Match 'The sign-in log wasn''t collected \(NotLicensed\), so only Microsoft Graph''s signInActivity was checked, which can take more than a day to show a sign-in\.$'
+        @($r.Findings | ForEach-Object Detail) | Should -Be @(
+            'Last signed in successfully 2026-01-15. Test it at least every 90 days. If you tested it recently, run the audit again in a day or two.'
+            'No sign-in recorded by Microsoft Graph, so a test isn''t confirmed. Test it at least every 90 days. If you tested it recently, run the audit again in a day or two.'
+        )
+        $s = Get-Fixture; Set-BreakGlassTested $s; Set-NotCollected $s 'BreakGlassSignIns' 'Denied'
+        $r = (Get-Result $s)['TEN-06']
+        $r.Status | Should -Be 'Pass'
+        $r.Summary | Should -Match 'sign-in log wasn''t collected \(Denied\)'
+    }
+
+    It 'TEN-06 reads a schema 7 snapshot, which has no sign-in log, by signInActivity alone' {
+        $s = Get-Fixture; Set-BreakGlassTested $s
+        $s.SchemaVersion = 7; $s.Datasets.PSObject.Properties.Remove('BreakGlassSignIns')
+        $r = (Get-Result $s)['TEN-06']
+        $r.Status | Should -Be 'Pass'
+        $r.Summary | Should -Match 'sign-in log wasn''t collected \(NotCollected\)'
     }
 
     It 'TEN-06 fails on a break-glass account an enforced Conditional Access policy reaches' {

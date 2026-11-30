@@ -45,6 +45,10 @@ BeforeAll {
             'page2' = ConvertTo-Page @([pscustomobject]@{ id = 'u2'; userPrincipalName = 'b@westmark.example'; userType = 'Guest'; accountEnabled = $true })
             "/v1.0/users?`$select=id,displayName,userPrincipalName,userType,accountEnabled,createdDateTime,onPremisesSyncEnabled,externalUserState,externalUserStateChangeDateTime,identities&`$top=999" =
             ConvertTo-Page @([pscustomobject]@{ id = 'u1' }, [pscustomobject]@{ id = 'u2' }, [pscustomobject]@{ id = 'u3' })
+            "$SignInLogUri&`$top=1" = ConvertTo-Page @([pscustomobject]@{ id = 'si2'; createdDateTime = '2026-10-31T01:15:35Z'; userId = 'u1'; userPrincipalName = 'a@westmark.example'; appDisplayName = 'Azure Portal'
+                    ipAddress = '192.0.2.1'; location = [pscustomobject]@{ city = 'Westmark City' }; status = [pscustomobject]@{ errorCode = 50140; failureReason = 'Interrupt'; additionalDetails = 'x' } }) 'more'
+            "$SignInLogUri%20and%20status/errorCode%20eq%200&`$top=1" = ConvertTo-Page @([pscustomobject]@{ id = 'si1'; createdDateTime = '2026-10-31T00:57:45Z'; userId = 'u1'; userPrincipalName = 'a@westmark.example'; appDisplayName = 'Azure Portal'
+                    ipAddress = '192.0.2.1'; status = [pscustomobject]@{ errorCode = 0; failureReason = $null } }) 'more'
             '/v1.0/roleManagement/directory/roleDefinitions' = ConvertTo-Page @([pscustomobject]@{ id = $GlobalAdminRoleId; displayName = 'Global Administrator' })
             '/v1.0/roleManagement/directory/roleAssignments?$expand=principal' = ConvertTo-Page @(
                 [pscustomobject]@{ id = 'ra1'; principalId = 'u1'; roleDefinitionId = $GlobalAdminRoleId; principal = [pscustomobject]@{ '@odata.type' = '#microsoft.graph.user'; id = 'u1' } }
@@ -138,12 +142,14 @@ BeforeAll {
 
     function Get-Collected {
         # Collects, then does the round trip the main script does.
-        $snap = Get-TenantSnapshot -TenantId 'tenant' 6>$null
+        param([string[]]$BreakGlass = @('a@westmark.example', 'nobody@westmark.example'))
+        $snap = Get-TenantSnapshot -TenantId 'tenant' -BreakGlassAccounts $BreakGlass 6>$null
         return ((ConvertTo-SnapshotValue $snap) | ConvertTo-Json -Depth 20 | ConvertFrom-Json)
     }
 
     $script:RolePolicyUri = "/v1.0/policies/roleManagementPolicyAssignments?`$filter=scopeId%20eq%20'/'%20and%20scopeType%20eq%20'DirectoryRole'&`$expand=policy(`$expand=rules)"
     $script:RoleAuditUri = "/v1.0/auditLogs/directoryAudits?`$filter=category%20eq%20'RoleManagement'"
+    $script:SignInLogUri = "/v1.0/auditLogs/signIns?`$filter=userId%20eq%20'u1'"
     $script:UsersWithSignIns = "/v1.0/users?`$select=id,displayName,userPrincipalName,userType,accountEnabled,createdDateTime,onPremisesSyncEnabled,externalUserState,externalUserStateChangeDateTime,identities,signInActivity&`$top=500"
 }
 
@@ -223,6 +229,63 @@ Describe 'Get-TenantSnapshot' {
     It 'names each granted Graph permission, and keeps the ID when the role is unknown' {
         $s = Get-Collected
         @($s.Datasets.GraphPermissionGrants.Items | ForEach-Object permission) | Should -Be @('User.ReadWrite.All', 'gone')
+    }
+
+    It 'reads each break-glass account''s latest sign-in and latest success from the sign-in log, one page each, without IP addresses' {
+        $s = Get-Collected
+        $ds = $s.Datasets.BreakGlassSignIns
+        $ds.Status | Should -Be 'Collected'
+        @($ds.Items | ForEach-Object { "$($_.id)=$($_.errorCode)" }) | Should -Be @('si2=50140', 'si1=0')
+        @($ds.Items[0].PSObject.Properties.Name) | Should -Be @('id', 'createdDateTime', 'userId', 'userPrincipalName', 'appDisplayName', 'errorCode', 'failureReason')
+        $Calls | Should -Not -Contain 'more'
+        # An account that isn't in the tenant is left to TEN-06, not read.
+        @($Calls | Where-Object { $_ -like '/v1.0/auditLogs/signIns*' }).Count | Should -Be 2
+    }
+
+    It 'keeps one row when the latest sign-in is also the latest success' {
+        $Pages["$SignInLogUri&`$top=1"] = $Pages["$SignInLogUri%20and%20status/errorCode%20eq%200&`$top=1"]
+        $s = Get-Collected
+        @($s.Datasets.BreakGlassSignIns.Items | ForEach-Object id) | Should -Be @('si1')
+    }
+
+    It 'falls back to the latest 200 sign-ins when Graph refuses the error code filter, and says so' {
+        $Fail["$SignInLogUri%20and%20status/errorCode%20eq%200&`$top=1"] = $BadRequest
+        $Pages["$SignInLogUri&`$top=200"] = ConvertTo-Page @(
+            [pscustomobject]@{ id = 'si2'; createdDateTime = '2026-10-31T01:15:35Z'; userId = 'u1'; status = [pscustomobject]@{ errorCode = 50140 } }
+            [pscustomobject]@{ id = 'si1'; createdDateTime = '2026-10-31T00:57:45Z'; userId = 'u1'; status = [pscustomobject]@{ errorCode = 0 } }
+            [pscustomobject]@{ id = 'si0'; createdDateTime = '2026-10-30T00:00:00Z'; userId = 'u1'; status = [pscustomobject]@{ errorCode = 0 } })
+        $s = Get-Collected
+        $ds = $s.Datasets.BreakGlassSignIns
+        $ds.Status | Should -Be 'Collected'
+        @($ds.Items | ForEach-Object id) | Should -Be @('si2', 'si1')
+        $ds.Reason | Should -Match '^Read the latest 200 sign-ins per account, because Graph refused a filter on the error code'
+    }
+
+    It 'marks the sign-in log NotLicensed without P1, and Denied without the permission, and carries on' {
+        $Fail["$SignInLogUri&`$top=1"] = $NotLicensed
+        $s = Get-Collected
+        $s.Datasets.BreakGlassSignIns.Status | Should -Be 'NotLicensed'
+        $s.Datasets.BreakGlassSignIns.Reason | Should -Match '^Needs Microsoft Entra ID P1\.'
+        @($s.Datasets.BreakGlassSignIns.Items).Count | Should -Be 0
+        $s.Datasets.ConditionalAccess.Status | Should -Be 'Collected'
+        Reset-FakeGraph
+        $Fail["$SignInLogUri%20and%20status/errorCode%20eq%200&`$top=1"] = $Denied
+        $s = Get-Collected
+        $s.Datasets.BreakGlassSignIns.Status | Should -Be 'Denied'
+        @($s.Datasets.BreakGlassSignIns.Items).Count | Should -Be 0
+    }
+
+    It 'does not read the sign-in log when no break-glass account is listed, or the users weren''t read' {
+        $s = Get-Collected -BreakGlass @()
+        $s.Datasets.BreakGlassSignIns.Status | Should -Be 'NotCollected'
+        $s.Datasets.BreakGlassSignIns.Reason | Should -Be 'No break-glass accounts are listed in BreakGlassAccounts.'
+        @($Calls | Where-Object { $_ -like '/v1.0/auditLogs/signIns*' }).Count | Should -Be 0
+        Reset-FakeGraph
+        $Fail[$UsersWithSignIns] = $Denied
+        $Fail["/v1.0/users?`$select=id,displayName,userPrincipalName,userType,accountEnabled,createdDateTime,onPremisesSyncEnabled,externalUserState,externalUserStateChangeDateTime,identities&`$top=999"] = $Denied
+        $s = Get-Collected
+        $s.Datasets.BreakGlassSignIns.Status | Should -Be 'NotCollected'
+        $s.Datasets.BreakGlassSignIns.Reason | Should -Match '^Needs Users'
     }
 
     It 'reads users without sign-in activity when the tenant has no P1, and marks SignIns NotLicensed' {
