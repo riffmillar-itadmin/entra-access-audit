@@ -1,5 +1,5 @@
 {
-  "SchemaVersion": 7,
+  "SchemaVersion": 8,
   "ToolVersion": "0.7.0",
   "CollectedAt": "2026-11-01T12:00:00Z",
   "TenantId": "00000000-0000-4000-8000-000000000999",
@@ -311,6 +311,11 @@
           }
         }
       ]
+    },
+    "BreakGlassSignIns": {
+      "Status": "Collected",
+      "Reason": "",
+      "Items": []
     },
     "RoleDefinitions": {
       "Status": "Collected",

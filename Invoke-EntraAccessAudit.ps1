@@ -190,6 +190,13 @@
                        Access policy, and optionally any Global
                        Administrator assignment change; the KQL queries,
                        example parameters and a README.
+    1.2.0  2026-11-30  TEN-06 also reads each break-glass account's latest
+                       sign-in and latest successful sign-in from the
+                       sign-in log, which is near real time, because
+                       signInActivity can lag by more than a day or miss a
+                       sign-in. Its warnings say "no sign-in recorded by
+                       Microsoft Graph" rather than "never tested", and drop
+                       the 24-hour claim. Snapshot schema 8.
 #>
 
 [CmdletBinding()]
@@ -206,8 +213,8 @@ param(
 
 Set-StrictMode -Version Latest
 
-$EntraAccessAuditVersion = '1.1.0'
-$SnapshotSchemaVersion = 7
+$EntraAccessAuditVersion = '1.2.0'
+$SnapshotSchemaVersion = 8
 
 # The delegated scopes the collector asks for. All read-only.
 $AuditScopes = @(
@@ -250,13 +257,14 @@ $LaterDatasets = [ordered]@{
     CrossTenantAccess   = 5
     CaGroups            = 6
     Subscriptions       = 7
+    BreakGlassSignIns   = 8
 }
 
 # The service plans that carry Microsoft Entra ID P1 and P2, and the datasets
 # that need each. A P2 subscription includes the P1 plan too. TEN-07 names the
 # checks that need these datasets when the plan is about to go.
 $PremiumPlans = [ordered]@{
-    AAD_PREMIUM    = @{ Name = 'Microsoft Entra ID P1'; Datasets = @('SignIns', 'Registration', 'ConditionalAccess', 'CaGroups') }
+    AAD_PREMIUM    = @{ Name = 'Microsoft Entra ID P1'; Datasets = @('SignIns', 'BreakGlassSignIns', 'Registration', 'ConditionalAccess', 'CaGroups') }
     AAD_PREMIUM_P2 = @{ Name = 'Microsoft Entra ID P2'; Datasets = @('RoleAssignmentSchedules', 'RoleEligibility', 'RolePolicies') }
 }
 
@@ -555,7 +563,7 @@ function Get-TenantSnapshot {
     # Reads everything the checks need from Microsoft Graph. Each dataset
     # records whether it was collected, so a check can tell missing data from
     # an empty tenant.
-    param([string]$TenantId)
+    param([string]$TenantId, [string[]]$BreakGlassAccounts = @())
     $datasets = [ordered]@{}
     $userFields = 'id,displayName,userPrincipalName,userType,accountEnabled,createdDateTime,onPremisesSyncEnabled,externalUserState,externalUserStateChangeDateTime,identities'
 
@@ -570,6 +578,9 @@ function Get-TenantSnapshot {
         $users = Read-Dataset -Uri "/v1.0/users?`$select=$userFields&`$top=999"
     }
     $datasets.Users = $users
+
+    Write-Host 'Reading break-glass sign-ins from the sign-in log...'
+    $datasets.BreakGlassSignIns = Get-BreakGlassSignIn -Datasets $datasets -BreakGlassAccounts $BreakGlassAccounts
 
     Write-Host 'Reading directory roles, PIM settings and role changes...'
     $datasets.RoleDefinitions = Read-Dataset -Uri '/v1.0/roleManagement/directory/roleDefinitions'
@@ -923,6 +934,68 @@ function Get-RoleAuditEvent {
             }
         })
     return $ds
+}
+
+function Get-BreakGlassSignIn {
+    # Each break-glass account's latest interactive sign-in and latest
+    # successful one, from the sign-in log. The log is near real time, while
+    # signInActivity can take more than a day to catch up and can miss a
+    # sign-in altogether. Microsoft keeps the log for 30 days, and only with
+    # Microsoft Entra ID P1 or P2. Kept to the fields TEN-06 reads, with no IP
+    # addresses or locations. All or nothing, like the group reads.
+    param([Parameter(Mandatory)]$Datasets, [string[]]$BreakGlassAccounts = @())
+    $listed = @($BreakGlassAccounts | Where-Object { "$_" })
+    if ($listed.Count -eq 0) { return (New-Dataset -Status 'NotCollected' -Reason 'No break-glass accounts are listed in BreakGlassAccounts.') }
+    if ("$(Get-Value $Datasets['Users'] 'Status')" -ne 'Collected') { return (New-Dataset -Status 'NotCollected' -Reason "Needs Users to find the break-glass accounts, and they weren't collected.") }
+    $byUpn = @{}
+    foreach ($u in @(Get-Value $Datasets['Users'] 'Items')) {
+        if ($null -ne $u) { $byUpn["$(Get-Value $u 'userPrincipalName')".ToLowerInvariant()] = "$(Get-Value $u 'id')" }
+    }
+    $rows = [Collections.Generic.List[object]]::new()
+    $seen = @{}
+    $note = ''
+    try {
+        foreach ($upn in $listed) {
+            $id = $byUpn["$upn".ToLowerInvariant()]
+            if (-not $id) { continue }
+            # Newest first, so one row is the latest. A filter on the error
+            # code finds the latest success even behind many failures; if
+            # Graph refuses that filter, look through the latest 200 instead.
+            $base = "/v1.0/auditLogs/signIns?`$filter=userId%20eq%20'$id'"
+            $found = @(Get-Value (Invoke-AuditGraphRequest -Uri "$base&`$top=1") 'value')
+            try {
+                $found += @(Get-Value (Invoke-AuditGraphRequest -Uri "$base%20and%20status/errorCode%20eq%200&`$top=1") 'value')
+            } catch {
+                $text = Get-ErrorText $_
+                if ((Get-GraphErrorStatus $text) -ne 'Error') { throw }
+                Write-Verbose "Graph refused the error code filter, so reading the latest 200 sign-ins instead: $text"
+                $note = "Read the latest 200 sign-ins per account, because Graph refused a filter on the error code: $text"
+                $found += @(Get-Value (Invoke-AuditGraphRequest -Uri "$base&`$top=200") 'value' | Where-Object { $null -ne $_ -and "$(Get-Value $_ 'status', 'errorCode')" -eq '0' } | Select-Object -First 1)
+            }
+            foreach ($e in $found) {
+                if ($null -eq $e) { continue }
+                $key = "$(Get-Value $e 'id')"
+                if ($seen.ContainsKey($key)) { continue }
+                $seen[$key] = $true
+                $rows.Add([ordered]@{
+                        id                = $key
+                        createdDateTime   = Get-Value $e 'createdDateTime'
+                        userId            = Get-Value $e 'userId'
+                        userPrincipalName = Get-Value $e 'userPrincipalName'
+                        appDisplayName    = Get-Value $e 'appDisplayName'
+                        errorCode         = Get-Value $e 'status', 'errorCode'
+                        failureReason     = Get-Value $e 'status', 'failureReason'
+                    })
+            }
+        }
+    } catch {
+        $text = Get-ErrorText $_
+        $status = Get-GraphErrorStatus $text
+        $reason = if ($status -eq 'NotLicensed') { "Needs Microsoft Entra ID P1. $text" } else { $text }
+        Write-Verbose "Couldn't read the break-glass sign-ins: $status. $text"
+        return (New-Dataset -Status $status -Reason $reason)
+    }
+    return (New-Dataset -Status 'Collected' -Items $rows.ToArray() -Reason $note)
 }
 
 function Get-AppOwner {
@@ -2373,7 +2446,25 @@ $AuditChecks = @(
                 $warn.Add((New-Finding 'Conditional Access' "Not collected ($caState), so whether a policy could lock the break-glass accounts out wasn't checked."))
             }
             $signIns = $Context.Status['SignIns'] -eq 'Collected'
-            if (-not $signIns) { $notes.Add("Sign-in activity wasn't collected, so the last test sign-in wasn't checked.") }
+            $logState = $Context.Status['BreakGlassSignIns']
+            $log = $logState -eq 'Collected'
+            if (-not $signIns -and -not $log) {
+                $notes.Add("Sign-in activity and the sign-in log weren't collected, so the last test sign-in wasn't checked.")
+            } elseif (-not $log) {
+                $notes.Add("The sign-in log wasn't collected ($logState), so only Microsoft Graph's signInActivity was checked, which can take more than a day to show a sign-in.")
+            }
+            # Each account's sign-in log rows, newest first.
+            $logRows = @{}
+            if ($log) {
+                foreach ($e in @(Get-Value $Context.Snapshot 'Datasets', 'BreakGlassSignIns', 'Items')) {
+                    if ($null -eq $e) { continue }
+                    $d = ConvertTo-UtcDate (Get-Value $e 'createdDateTime')
+                    if ($null -eq $d) { continue }
+                    $key = "$(Get-Value $e 'userId')"
+                    if (-not $logRows.ContainsKey($key)) { $logRows[$key] = [Collections.Generic.List[object]]::new() }
+                    $logRows[$key].Add([pscustomobject]@{ When = $d; Code = "$(Get-Value $e 'errorCode')" })
+                }
+            }
             foreach ($upn in $listed) {
                 $u = $byUpn["$upn".ToLowerInvariant()]
                 if ($null -eq $u) { $fail.Add((New-Finding "$upn" 'Not found in the tenant.')); continue }
@@ -2397,20 +2488,43 @@ $AuditChecks = @(
                     if ($applies.Count) { $fail.Add((New-Finding "$upn" "Enforced Conditional Access applies to it, so an outage of what a policy requires can lock it out. Exclude it from: $($applies -join '; ').")) }
                     if ($unknown.Count) { $warn.Add((New-Finding "$upn" "Couldn't tell whether these policies apply, because their groups' members weren't collected: $($unknown -join '; ').")) }
                 }
-                if ($signIns) {
+                if ($signIns -or $log) {
                     # Only a sign-in that succeeded shows the account works:
-                    # a failed attempt is a failed test, not a test.
-                    # Graph can take up to 24 hours to update signInActivity,
-                    # so a test from yesterday may not show yet.
-                    $lag = 'Microsoft Graph can take up to 24 hours to show a sign-in.'
-                    $last = ConvertTo-UtcDate (Get-Value $u 'signInActivity', 'lastSuccessfulSignInDateTime')
-                    $tried = Get-LastSignIn $u
+                    # a failed attempt is a failed test, not a test. Take the
+                    # latest of what signInActivity and the sign-in log show,
+                    # because signInActivity can lag by more than a day, or
+                    # miss a sign-in.
+                    $successes = [Collections.Generic.List[datetime]]::new()
+                    $attempts = [Collections.Generic.List[object]]::new()
+                    if ($signIns) {
+                        $d = ConvertTo-UtcDate (Get-Value $u 'signInActivity', 'lastSuccessfulSignInDateTime')
+                        if ($null -ne $d) { $successes.Add($d) }
+                        $d = Get-LastSignIn $u
+                        if ($null -ne $d) { $attempts.Add([pscustomobject]@{ When = $d; Code = '' }) }
+                    }
+                    $fromLog = $null
+                    if ($logRows.ContainsKey($id)) {
+                        foreach ($row in $logRows[$id]) {
+                            $attempts.Add($row)
+                            if ($row.Code -eq '0') {
+                                $successes.Add($row.When)
+                                if ($null -eq $fromLog -or $row.When -gt $fromLog) { $fromLog = $row.When }
+                            }
+                        }
+                    }
+                    $last = if ($successes.Count) { @($successes | Sort-Object -Descending)[0] } else { $null }
+                    $tried = if ($attempts.Count) { @($attempts | Sort-Object When -Descending)[0] } else { $null }
+                    $graphLast = if ($signIns) { ConvertTo-UtcDate (Get-Value $u 'signInActivity', 'lastSuccessfulSignInDateTime') } else { $null }
+                    $where = if ($log) { 'Checked signInActivity and the sign-in log, which keeps 30 days.' } else { 'If you tested it recently, run the audit again in a day or two.' }
                     if ($null -eq $last -and $null -ne $tried) {
-                        $warn.Add((New-Finding "$upn" "Sign-in attempted $(Format-AuditDate $tried), but no successful sign-in is recorded, so it hasn't been shown to work. Test it at least every $BreakGlassTestDays days. $lag"))
+                        $code = if ($tried.Code -and $tried.Code -ne '0') { " (error $($tried.Code))" } else { '' }
+                        $warn.Add((New-Finding "$upn" "Sign-in attempted $(Format-AuditDate $tried.When)$code, but no successful sign-in is recorded by Microsoft Graph, so it hasn't been shown to work. Test it at least every $BreakGlassTestDays days. $where"))
                     } elseif ($null -eq $last) {
-                        $warn.Add((New-Finding "$upn" "No sign-in recorded, so it has never been tested. Test it at least every $BreakGlassTestDays days. $lag"))
+                        $warn.Add((New-Finding "$upn" "No sign-in recorded by Microsoft Graph, so a test isn't confirmed. Test it at least every $BreakGlassTestDays days. $where"))
                     } elseif ($last -lt $Context.Now.AddDays(-$BreakGlassTestDays)) {
-                        $warn.Add((New-Finding "$upn" "Last signed in successfully $(Format-AuditDate $last). Test it at least every $BreakGlassTestDays days. $lag"))
+                        $warn.Add((New-Finding "$upn" "Last signed in successfully $(Format-AuditDate $last). Test it at least every $BreakGlassTestDays days. $where"))
+                    } elseif ($null -ne $fromLog -and $signIns -and ($null -eq $graphLast -or $graphLast -lt $fromLog.AddDays(-1))) {
+                        $notes.Add("The sign-in log shows a successful sign-in by $upn on $(Format-AuditDate $fromLog) that signInActivity doesn't show yet.")
                     }
                 }
             }
@@ -2418,7 +2532,7 @@ $AuditChecks = @(
             if ($fail.Count) { return (New-Outcome Fail "$($fail.Count) problem(s) with the break-glass accounts would stop them working in an emergency.$note" @($fail.ToArray() + $warn.ToArray())) }
             if ($listed.Count -lt 2) { $warn.Add((New-Finding "$($listed[0])" "The only break-glass account. $how")) }
             if ($warn.Count) { return (New-Outcome Warn "$($warn.Count) thing(s) to review about the break-glass accounts.$note" $warn.ToArray()) }
-            $tested = if ($signIns) { " and signed in successfully within $BreakGlassTestDays days" } else { '' }
+            $tested = if ($signIns -or $log) { " and signed in successfully within $BreakGlassTestDays days" } else { '' }
             return (New-Outcome Pass "All $($listed.Count) break-glass accounts exist, are enabled and cloud-only, hold Global Administrator, are outside every enforced Conditional Access policy$tested.$note")
         }
     }
@@ -2800,7 +2914,7 @@ try {
     } else {
         $context = Connect-AuditGraph -TenantId $TenantId -ClientId $ClientId -CertificateThumbprint $CertificateThumbprint
         Write-Host "Signed in as $($context.Account)$(if ($context.AppName) { " ($($context.AppName))" })"
-        $collected = Get-TenantSnapshot -TenantId "$($context.TenantId)"
+        $collected = Get-TenantSnapshot -TenantId "$($context.TenantId)" -BreakGlassAccounts @($auditProfile.BreakGlassAccounts)
         # Round-trip through JSON so the checks always read the same shape,
         # whether the snapshot came from Graph or from a file.
         $json = (ConvertTo-SnapshotValue $collected) | ConvertTo-Json -Depth 20
