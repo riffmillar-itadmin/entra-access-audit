@@ -63,6 +63,9 @@ az deployment group create --resource-group <resource group> --template-file mon
 Or, in the portal, open **Deploy a custom template**, load
 `bicep/breakglass-alerts.json` and enter the same values.
 
+To update rules deployed from an earlier version, deploy again with the same
+names. The rules and the action group are updated in place.
+
 ## What the emails say
 
 Each rule is split by three dimensions, so each distinct combination of
@@ -102,12 +105,20 @@ place for the details.
   for evaluation windows 5 minutes apart. In testing it happened with a row
   logged 30 minutes late. The templates accept the occasional duplicate:
   muting repeats would also hide a real second sign-in.
-- **Repeats.** The rules resolve automatically, which makes them stateful. An
-  alert that has fired doesn't fire again, for the same combination of
-  dimension values, until it resolves after runs with no new matching rows
-  (Microsoft documents three, 15 minutes at this frequency). Azure sends no
-  email when an alert resolves. In testing, the same change made 15 minutes
-  apart sent two emails.
+- **No Resolved emails.** The rules don't resolve automatically
+  (`autoMitigate` is false), which makes them stateless: each check that
+  finds new rows sends an email, and the alert stays Fired until you close it
+  in Azure Monitor. A stateful rule would also send a Resolved email with the
+  same subject about 15 minutes later, and wouldn't fire again for the same
+  combination of dimension values until then, so a real second sign-in could
+  go unreported. Close fired alerts in Azure Monitor once you've looked at
+  them; Azure deletes them after 30 days.
+- **One PIM change, one email.** A Global Administrator change made in PIM
+  writes three audit rows: `... requested` and `... completed` by the person
+  who made it, and the directory change by the MS-PIM service.
+  `bg-ga-assignment-change` keeps only the `completed` row, so it names the
+  person. A PIM role that ends on its own schedule is logged only by MS-PIM,
+  so it sends no email.
 - **One action can write two audit events.** Revoking a user's sessions, for
   example, writes `Update StsRefreshTokenValidFrom Timestamp` and
   `Update user`, so it sends two `bg-config-change` emails.
@@ -133,7 +144,8 @@ sessions when you're done (step 4), so no session is left signed in.
    its job title. Expect one `Break-glass configuration change` email. Revert
    the change, and expect one more.
 3. **Global Administrator** (if enabled): give a test account Global
-   Administrator and then remove it. Expect an email for each change.
+   Administrator and then remove it. Expect one email for each change, PIM or
+   not.
 4. **Clean up:** revoke the account's sessions (Entra admin center, the user,
    **Revoke sessions**, or `Revoke-MgUserSignInSession`). Expect two more
    `Break-glass configuration change` emails, one for

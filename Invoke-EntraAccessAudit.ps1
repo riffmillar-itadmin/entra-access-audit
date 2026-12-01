@@ -208,6 +208,11 @@
                        policies naming deleted objects, CA-10 risk-based
                        policies (P2), CA-11 high-impact apps excluded. Reads
                        the authentication strengths. Snapshot schema 9.
+    1.3.1  2026-12-01  Break-glass alerts: the rules no longer resolve
+                       automatically, so no Resolved emails, and a repeat
+                       isn't held back; one PIM change to Global
+                       Administrator sends one email, not three. No audit
+                       changes.
 #>
 
 [CmdletBinding()]
@@ -224,7 +229,7 @@ param(
 
 Set-StrictMode -Version Latest
 
-$EntraAccessAuditVersion = '1.3.0'
+$EntraAccessAuditVersion = '1.3.1'
 $SnapshotSchemaVersion = 9
 
 # The delegated scopes the collector asks for. All read-only.
