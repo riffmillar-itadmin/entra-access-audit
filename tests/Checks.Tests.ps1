@@ -73,6 +73,7 @@ Describe 'The Westmark fixture as it is' {
             'APP-01' = 'Warn'; 'APP-02' = 'Warn'; 'APP-03' = 'Warn'; 'APP-04' = 'Fail'; 'APP-05' = 'Warn'; 'APP-06' = 'Fail'; 'APP-07' = 'Warn'
             'SVC-01' = 'Warn'; 'SVC-02' = 'Fail'; 'SVC-03' = 'Fail'; 'SVC-04' = 'Warn'; 'SVC-05' = 'Fail'
             'CA-01' = 'Fail'; 'CA-02' = 'Pass'; 'CA-03' = 'Fail'; 'CA-04' = 'Warn'; 'CA-05' = 'Warn'
+            'CA-06' = 'Fail'; 'CA-07' = 'Warn'; 'CA-08' = 'Warn'; 'CA-09' = 'Warn'; 'CA-10' = 'Warn'; 'CA-11' = 'Warn'
             'TEN-01' = 'Fail'; 'TEN-02' = 'Warn'; 'TEN-03' = 'Warn'; 'TEN-04' = 'Warn'; 'TEN-05' = 'Pass'; 'TEN-06' = 'Warn'; 'TEN-07' = 'Warn'
         }
         @($expected.Keys | Sort-Object) | Should -Be @($AuditChecks | ForEach-Object Id | Sort-Object)
@@ -1094,6 +1095,188 @@ Describe 'Conditional Access' {
         $r = (Get-Result (Get-Fixture) (Get-AuditProfile))['CA-05']
         @($r.Findings).Count | Should -Be 3
     }
+
+    It 'CA-06 fails when admins need only MFA, not a phishing-resistant strength' {
+        $r = (Get-Result (Get-Fixture))['CA-06']
+        $r.Status | Should -Be 'Fail'
+        $r.Summary | Should -Match '^No enabled policy requires phishing-resistant MFA for Global Administrators'
+    }
+
+    It 'CA-06 warns on held privileged roles the phishing-resistant policy leaves out, and passes once it covers them' {
+        $s = Get-Fixture
+        $p = Get-FixtureItem $s 'ConditionalAccess' 'displayName' 'Require MFA for admins'
+        $p.grantControls.builtInControls = @()
+        $p.grantControls.authenticationStrength = [pscustomobject]@{ id = $PhishingResistantStrengthId }
+        $r = (Get-Result $s)['CA-06']
+        $r.Status | Should -Be 'Warn'
+        $r.Summary | Should -Match '\(Require MFA for admins\)'
+        Get-Subject $r | Should -Not -Contain 'Global Administrator'
+        Get-Subject $r | Should -Contain 'Exchange Administrator'
+        $p.conditions.users.includeRoles = @($PrivilegedRoles.Keys)
+        $r = (Get-Result $s)['CA-06']
+        $r.Status | Should -Be 'Pass'
+        $r.Summary | Should -Be 'Every privileged role held in the tenant needs phishing-resistant MFA: Require MFA for admins.'
+    }
+
+    It 'CA-06 judges a custom strength by the methods it allows' {
+        $s = Get-Fixture
+        $p = Get-FixtureItem $s 'ConditionalAccess' 'displayName' 'Require MFA for admins'
+        $p.conditions.users.includeUsers = @('All')
+        $p.grantControls.builtInControls = @()
+        $p.grantControls.authenticationStrength = [pscustomobject]@{ id = '00000000-0000-4000-8000-000000000611' }
+        (Get-Result $s)['CA-06'].Status | Should -Be 'Pass'
+        # Passkeys or Authenticator phone sign-in: the phone sign-in isn't phishing-resistant.
+        $p.grantControls.authenticationStrength = [pscustomobject]@{ id = '00000000-0000-4000-8000-000000000612' }
+        (Get-Result $s)['CA-06'].Status | Should -Be 'Fail'
+    }
+
+    It 'CA-06 does not count a policy that excludes Global Administrator' {
+        $s = Get-Fixture
+        $p = Get-FixtureItem $s 'ConditionalAccess' 'displayName' 'Require MFA for admins'
+        $p.conditions.users.includeUsers = @('All')
+        $p.conditions.users.excludeRoles = @($GlobalAdminRoleId)
+        $p.grantControls.authenticationStrength = [pscustomobject]@{ id = $PhishingResistantStrengthId }
+        (Get-Result $s)['CA-06'].Status | Should -Be 'Fail'
+    }
+
+    It 'CA-06 knows the built-in strength without the strengths, but says when a custom one is unknown' {
+        $s = Get-Fixture
+        Set-NotCollected $s 'AuthStrengths' 'Denied'
+        $p = Get-FixtureItem $s 'ConditionalAccess' 'displayName' 'Require MFA for admins'
+        $p.conditions.users.includeUsers = @('All')
+        $p.grantControls.authenticationStrength = [pscustomobject]@{ id = $PhishingResistantStrengthId }
+        (Get-Result $s)['CA-06'].Status | Should -Be 'Pass'
+        $p.grantControls.authenticationStrength = [pscustomobject]@{ id = '00000000-0000-4000-8000-000000000611'; displayName = 'Westmark admin passkeys' }
+        $r = (Get-Result $s)['CA-06']
+        $r.Status | Should -Be 'Fail'
+        $r.Summary | Should -Match "The authentication strengths weren't collected \(Denied\), so these policies' methods are unknown: Require MFA for admins \(Westmark admin passkeys\)\."
+    }
+
+    It 'CA-06 to CA-11 are skipped when Conditional Access was not collected' {
+        $s = Get-Fixture; Set-NotCollected $s 'ConditionalAccess'
+        $r = Get-Result $s
+        foreach ($id in 'CA-06', 'CA-07', 'CA-08', 'CA-09', 'CA-10', 'CA-11') { $r[$id].Status | Should -Be 'Skipped' -Because $id }
+    }
+
+    It 'CA-07 warns when nothing blocks device code flow, and passes with an all-users block' {
+        $s = Get-Fixture
+        $r = (Get-Result $s)['CA-07']
+        $r.Status | Should -Be 'Warn'
+        Get-Subject $r | Should -Be @('Conditional Access')
+        $p = Get-FixtureItem $s 'ConditionalAccess' 'displayName' 'Block legacy authentication'
+        $p.conditions.clientAppTypes = @('all')
+        $p.conditions | Add-Member -NotePropertyName authenticationFlows -NotePropertyValue ([pscustomobject]@{ transferMethods = 'deviceCodeFlow' })
+        $r = (Get-Result $s)['CA-07']
+        $r.Status | Should -Be 'Warn'
+        @($r.Findings | ForEach-Object Detail) | Should -Contain "Blocks device code flow, but it's enabledForReportingButNotEnforced."
+        $p.state = 'enabled'
+        $r = (Get-Result $s)['CA-07']
+        $r.Status | Should -Be 'Pass'
+        $r.Summary | Should -Match 'Block legacy authentication'
+    }
+
+    It 'CA-07 reads device code flow among several transfer methods, and says when a block covers only some apps' {
+        $s = Get-Fixture
+        $p = Get-FixtureItem $s 'ConditionalAccess' 'displayName' 'Require MFA for Office 365'
+        $p.conditions | Add-Member -NotePropertyName authenticationFlows -NotePropertyValue ([pscustomobject]@{ transferMethods = 'deviceCodeFlow,authenticationTransfer' })
+        $p.grantControls.builtInControls = @('block')
+        $r = (Get-Result $s)['CA-07']
+        $r.Status | Should -Be 'Warn'
+        @($r.Findings | ForEach-Object Detail) | Should -Contain 'Blocks device code flow, but it covers only some users or apps.'
+        $p.conditions.applications.includeApplications = @('All')
+        (Get-Result $s)['CA-07'].Status | Should -Be 'Pass'
+    }
+
+    It 'CA-08 warns without a sign-in frequency for admins, and passes with one' {
+        $s = Get-Fixture
+        (Get-Result $s)['CA-08'].Status | Should -Be 'Warn'
+        $p = Get-FixtureItem $s 'ConditionalAccess' 'displayName' 'Require MFA for admins'
+        $p | Add-Member -NotePropertyName sessionControls -NotePropertyValue ([pscustomobject]@{
+                signInFrequency = [pscustomobject]@{ isEnabled = $true; type = 'hours'; value = 4; frequencyInterval = 'timeBased'; authenticationType = 'primaryAndSecondaryAuthentication' } })
+        $r = (Get-Result $s)['CA-08']
+        $r.Status | Should -Be 'Pass'
+        $r.Summary | Should -Be 'Global Administrators must sign in again on a schedule: Require MFA for admins (every 4 hours).'
+        $p.sessionControls.signInFrequency.frequencyInterval = 'everyTime'
+        (Get-Result $s)['CA-08'].Summary | Should -Match '\(every time\)'
+        $p.sessionControls.signInFrequency.isEnabled = $false
+        (Get-Result $s)['CA-08'].Status | Should -Be 'Warn'
+    }
+
+    It 'CA-09 warns on a policy that includes a deleted user, and passes once it is removed' {
+        $s = Get-Fixture
+        $r = (Get-Result $s)['CA-09']
+        $r.Status | Should -Be 'Warn'
+        @($r.Findings | ForEach-Object Detail) | Should -Be @('Includes 1 user(s) (00000000-0000-4000-8000-000000000099) that no longer exist. The policy covers fewer people than it was written for; point it at what replaced them.')
+        (Get-FixtureItem $s 'ConditionalAccess' 'displayName' 'Require MFA for admins').conditions.users.includeUsers = @()
+        $r = (Get-Result $s)['CA-09']
+        $r.Status | Should -Be 'Pass'
+        $r.Summary | Should -Be 'Every user, group and role the policies name still exists.'
+    }
+
+    It 'CA-09 flags deleted groups and roles, on either side, and ignores disabled policies' {
+        $s = Get-Fixture
+        $admins = Get-FixtureItem $s 'ConditionalAccess' 'displayName' 'Require MFA for admins'
+        $admins.conditions.users.includeUsers = @()
+        $admins.conditions.users.excludeRoles = @('00000000-0000-4000-8000-000000000098')
+        $g = $s.Datasets.CaGroups.Items[0]
+        $g.found = $false; $g.members = @(); $g.owners = @()
+        $r = (Get-Result $s)['CA-09']
+        @($r.Findings | ForEach-Object { "$($_.Subject): $($_.Detail)" }) | Should -Be @(
+            'Require MFA for admins: Excludes 1 role(s) (00000000-0000-4000-8000-000000000098) that no longer exist. Remove the stale exclusion.'
+            'Require MFA for Office 365: Excludes 1 group(s) (00000000-0000-4000-8000-000000000103) that no longer exist. Remove the stale exclusion.'
+        )
+        $admins.state = 'disabled'
+        @((Get-Result $s)['CA-09'].Findings).Count | Should -Be 1
+    }
+
+    It 'CA-09 says what it could not check, and is skipped without the users' {
+        $s = Get-Fixture
+        Set-NotCollected $s 'RoleDefinitions' 'Denied'
+        (Get-Result $s)['CA-09'].Summary | Should -Match "Roles weren't checked \(Denied\)\.$"
+        Set-NotCollected $s 'Users' 'Denied'
+        (Get-Result $s)['CA-09'].Status | Should -Be 'Skipped'
+    }
+
+    It 'CA-10 warns with P2 and no risk policies, and passes once both kinds cover all users' {
+        $s = Get-Fixture
+        $r = (Get-Result $s)['CA-10']
+        $r.Status | Should -Be 'Warn'
+        Get-Subject $r | Should -Be @('No sign-in risk policy for all users', 'No user risk policy for all users')
+        $p = Get-FixtureItem $s 'ConditionalAccess' 'displayName' 'Require MFA for admins'
+        $p.conditions | Add-Member -NotePropertyName userRiskLevels -NotePropertyValue @('high')
+        $r = (Get-Result $s)['CA-10']
+        @($r.Findings | Where-Object Subject -eq 'No user risk policy for all users' | ForEach-Object Detail) | Should -Match '1 policy\(ies\) act on it for some users only: Require MFA for admins\.$'
+        $p.conditions.users.includeUsers = @('All')
+        $p.conditions | Add-Member -NotePropertyName signInRiskLevels -NotePropertyValue @('medium', 'high')
+        $r = (Get-Result $s)['CA-10']
+        $r.Status | Should -Be 'Pass'
+        $r.Summary | Should -Be 'Enabled policies act on risk for all users. user risk: Require MFA for admins. sign-in risk: Require MFA for admins.'
+    }
+
+    It 'CA-10 is skipped without P2, and when the subscriptions were not collected' {
+        $s = Get-Fixture
+        Remove-FixtureItem $s 'Subscriptions' 'skuPartNumber' 'AAD_PREMIUM_P2'
+        $r = (Get-Result $s)['CA-10']
+        $r.Status | Should -Be 'Skipped'
+        $r.Summary | Should -Match 'P2'
+        $s = Get-Fixture; Set-NotCollected $s 'Subscriptions' 'Denied'
+        (Get-Result $s)['CA-10'].Status | Should -Be 'Skipped'
+    }
+
+    It 'CA-11 warns on an excluded high-impact app, and passes, counting the rest, once it is removed' {
+        $s = Get-Fixture
+        $r = (Get-Result $s)['CA-11']
+        $r.Status | Should -Be 'Warn'
+        @($r.Findings | ForEach-Object Detail) | Should -Be @('Excludes Windows Azure Service Management API (Azure portal, CLI and PowerShell).')
+        $p = Get-FixtureItem $s 'ConditionalAccess' 'displayName' 'Require MFA for admins'
+        $p.conditions.applications.excludeApplications = @('00000000-0000-4000-8000-000000000303')
+        $r = (Get-Result $s)['CA-11']
+        $r.Status | Should -Be 'Pass'
+        $r.Summary | Should -Match " 1 other app exclusion\(s\) weren't judged; check them too\.$"
+        $p.conditions.applications.excludeApplications = @('MicrosoftAdminPortals')
+        $p.state = 'disabled'
+        (Get-Result $s)['CA-11'].Status | Should -Be 'Pass'
+    }
 }
 
 Describe 'Tenant settings' {
@@ -1521,7 +1704,7 @@ Describe 'Tenant settings' {
         $r.Status | Should -Be 'Warn'
         Get-Subject $r | Should -Be @('AAD_PREMIUM_P2 (trial)')
         $r.Findings[0].Detail | Should -Match '^Carries Microsoft Entra ID P1 and Microsoft Entra ID P2\.'
-        $r.Findings[0].Detail | Should -Match 'Without them, these checks are Skipped: ROLE-05, ROLE-08, .*STALE-01, .*CA-05\.$'
+        $r.Findings[0].Detail | Should -Match 'Without them, these checks are Skipped: ROLE-05, ROLE-08, .*STALE-01, .*CA-05, CA-06, CA-07, CA-08, CA-09, CA-10, CA-11\.$'
     }
 
     It 'TEN-07 follows LicenceExpiryDays' {

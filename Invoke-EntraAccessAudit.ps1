@@ -202,6 +202,12 @@
                        it was logged; the README says some results arrive
                        20 to 40 minutes late, and a check Azure runs late
                        can send a second email. No audit changes.
+    1.3.0  2026-12-01  Deeper Conditional Access, 50 checks: CA-06
+                       phishing-resistant MFA for admins, CA-07 device code
+                       flow blocked, CA-08 admin sign-in frequency, CA-09
+                       policies naming deleted objects, CA-10 risk-based
+                       policies (P2), CA-11 high-impact apps excluded. Reads
+                       the authentication strengths. Snapshot schema 9.
 #>
 
 [CmdletBinding()]
@@ -218,8 +224,8 @@ param(
 
 Set-StrictMode -Version Latest
 
-$EntraAccessAuditVersion = '1.2.1'
-$SnapshotSchemaVersion = 8
+$EntraAccessAuditVersion = '1.3.0'
+$SnapshotSchemaVersion = 9
 
 # The delegated scopes the collector asks for. All read-only.
 $AuditScopes = @(
@@ -263,6 +269,7 @@ $LaterDatasets = [ordered]@{
     CaGroups            = 6
     Subscriptions       = 7
     BreakGlassSignIns   = 8
+    AuthStrengths       = 9
 }
 
 # The service plans that carry Microsoft Entra ID P1 and P2, and the datasets
@@ -348,6 +355,26 @@ $PhishingResistantMethods = @(
     'passKeyDeviceBoundWindowsHello', 'passKeySynced', 'macOsSecureEnclaveKey', 'platformCredential',
     'x509CertificateMultiFactor'
 )
+
+# Conditional Access authentication strengths. A strength is phishing-resistant
+# when every combination it allows is one of these, as in Microsoft's built-in
+# Phishing-resistant MFA strength, whose ID is the same in every tenant.
+$PhishingResistantCombinations = @('fido2', 'windowsHelloForBusiness', 'x509CertificateMultiFactor')
+$PhishingResistantStrengthId = '00000000-0000-0000-0000-000000000004'
+
+# Apps that manage the tenant or reach most of its data. A Conditional Access
+# policy that excludes one leaves that way in open (CA-11). Keywords and
+# Microsoft's app IDs, the same in every tenant.
+$HighImpactApps = [ordered]@{
+    'MicrosoftAdminPortals'                = 'Microsoft Admin Portals'
+    'Office365'                            = 'Office 365'
+    '797f4846-ba00-4fd7-ba43-dac1f8f63013' = 'Windows Azure Service Management API (Azure portal, CLI and PowerShell)'
+    '00000003-0000-0000-c000-000000000000' = 'Microsoft Graph'
+    '04b07795-8ddb-461a-bbee-02f9e1bf7b46' = 'Microsoft Azure CLI'
+    '1950a258-227b-4e31-a9cf-717495945fc2' = 'Microsoft Azure PowerShell'
+    '14d82eec-204b-4c2f-b7e8-296a70dab67e' = 'Microsoft Graph Command Line Tools'
+    'de8bc8b5-d9f9-48b1-a8ad-b748da725064' = 'Graph Explorer'
+}
 
 # Defaults for every threshold. EntraAccessAudit.example.psd1 documents each one.
 $DefaultAuditProfile = [ordered]@{
@@ -616,6 +643,7 @@ function Get-TenantSnapshot {
     Write-Host 'Reading Conditional Access and security defaults...'
     $datasets.ConditionalAccess = Read-Dataset -Uri '/v1.0/identity/conditionalAccess/policies' -Needs 'Microsoft Entra ID P1'
     $datasets.CaGroups = Get-CaGroup -Datasets $datasets
+    $datasets.AuthStrengths = Get-AuthStrength
     try {
         $sd = Invoke-AuditGraphRequest -Uri '/v1.0/policies/identitySecurityDefaultsEnforcementPolicy'
         $datasets.SecurityDefaults = New-Dataset -Status 'Collected' -Items @([ordered]@{ isEnabled = [bool](Get-Value $sd 'isEnabled') })
@@ -881,6 +909,23 @@ function Get-Subscription {
                 nextLifecycleDateTime = Get-Value $s 'nextLifecycleDateTime'
                 totalLicenses         = Get-Value $s 'totalLicenses'
                 servicePlans          = @(Get-Value $s 'serviceStatus' | ForEach-Object { Get-Value $_ 'servicePlanName' } | Where-Object { $_ })
+            }
+        })
+    return (New-Dataset -Status 'Collected' -Items $items)
+}
+
+function Get-AuthStrength {
+    # The tenant's authentication strengths, built-in and custom, kept to
+    # what CA-06 reads: which sign-in methods each allows.
+    $read = Read-Dataset -Uri '/v1.0/policies/authenticationStrengthPolicies'
+    if ($read.Status -ne 'Collected') { return $read }
+    $items = @(foreach ($a in $read.Items) {
+            if ($null -eq $a) { continue }
+            [ordered]@{
+                id                  = Get-Value $a 'id'
+                displayName         = Get-Value $a 'displayName'
+                policyType          = Get-Value $a 'policyType'
+                allowedCombinations = @(Get-Value $a 'allowedCombinations' | Where-Object { $_ })
             }
         })
     return (New-Dataset -Status 'Collected' -Items $items)
@@ -1355,6 +1400,42 @@ function Get-EnabledPolicy {
     @(Get-Value $Context.Snapshot 'Datasets', 'ConditionalAccess', 'Items' | Where-Object {
             $null -ne $_ -and "$(Get-Value $_ 'state')" -eq 'enabled'
         })
+}
+
+function Test-PolicyCoversRole {
+    # Whether a policy applies to everyone who holds a role: it includes all
+    # users or the role, and doesn't exclude the role.
+    param($Policy, [string]$RoleId)
+    $users = Get-Value $Policy 'conditions', 'users'
+    if (@(Get-Value $users 'excludeRoles') -contains $RoleId) { return $false }
+    return (@(Get-Value $users 'includeUsers') -contains 'All' -or @(Get-Value $users 'includeRoles') -contains $RoleId)
+}
+
+function Get-PolicyStrength {
+    # The authentication strength a policy requires, if any: its name, and
+    # whether it is phishing-resistant ($true, $false, or $null when its
+    # methods are unknown because the strengths weren't collected).
+    param($Context, $Policy)
+    $ref = Get-Value $Policy 'grantControls', 'authenticationStrength'
+    if ($null -eq $ref) { return $null }
+    $id = "$(Get-Value $ref 'id')"
+    $name = "$(Get-Value $ref 'displayName')"
+    $combos = @(Get-Value $ref 'allowedCombinations' | Where-Object { $_ })
+    if ($combos.Count -eq 0) {
+        $known = @(Get-Value $Context.Snapshot 'Datasets', 'AuthStrengths', 'Items' | Where-Object { $null -ne $_ -and "$(Get-Value $_ 'id')" -eq $id })
+        if ($known.Count) {
+            $combos = @(Get-Value $known[0] 'allowedCombinations' | Where-Object { $_ })
+            if (-not $name) { $name = "$(Get-Value $known[0] 'displayName')" }
+        }
+    }
+    if (-not $name) { $name = $id }
+    $resistant = $null
+    if ($combos.Count) {
+        $resistant = @($combos | Where-Object { $PhishingResistantCombinations -notcontains "$_" }).Count -eq 0
+    } elseif ($id -eq $PhishingResistantStrengthId) {
+        $resistant = $true
+    }
+    return [pscustomobject]@{ Id = $id; Name = $name; PhishingResistant = $resistant }
 }
 
 function Get-CaBaseline {
@@ -2330,6 +2411,174 @@ $AuditChecks = @(
             if ($findings.Count -gt 0) { return (New-Outcome Warn "$($findings.Count) exclusion(s) from enabled policies, beyond the break-glass accounts. Check each is still needed.$groupNote" $findings) }
             if (@(Get-EnabledPolicy $Context).Count -eq 0) { return (New-Outcome Pass 'No policy is enabled, so none has exclusions.') }
             return (New-Outcome Pass "Enabled policies exclude only the break-glass accounts.$groupNote")
+        }
+    }
+    [pscustomobject]@{
+        Id = 'CA-06'; Area = 'Conditional Access'; Severity = 'High'
+        Title = 'Phishing-resistant MFA required for administrators'
+        Needs = @('ConditionalAccess')
+        Test = {
+            param($Context)
+            # Enabled policies on all apps that require a phishing-resistant
+            # authentication strength, and those whose strength is unknown.
+            $strong = [Collections.Generic.List[object]]::new()
+            $unknown = [Collections.Generic.List[string]]::new()
+            foreach ($p in @(Get-EnabledPolicy $Context | Where-Object { Test-PolicyForEveryApp $_ })) {
+                $strength = Get-PolicyStrength $Context $p
+                if ($null -eq $strength) { continue }
+                if ($strength.PhishingResistant -eq $true) { $strong.Add($p) }
+                elseif ($null -eq $strength.PhishingResistant) { $unknown.Add("$(Get-Value $p 'displayName') ($($strength.Name))") }
+            }
+            $note = ''
+            if ($unknown.Count) { $note = " The authentication strengths weren't collected ($($Context.Status['AuthStrengths'])), so these policies' methods are unknown: $(@($unknown | Sort-Object) -join '; ')." }
+            $gaPolicies = @($strong | Where-Object { Test-PolicyCoversRole $_ $GlobalAdminRoleId })
+            if ($gaPolicies.Count -eq 0) {
+                return (New-Outcome Fail "No enabled policy requires phishing-resistant MFA for Global Administrators on all apps. Passwords plus app or phone codes can be phished in real time.$note" `
+                        @(New-Finding 'Conditional Access' 'Add a policy: directory roles (at least the privileged ones), all resources, grant require authentication strength Phishing-resistant MFA. Register passkeys or security keys for the admins first, and exclude the break-glass accounts.'))
+            }
+            # Privileged roles someone holds that no such policy covers.
+            $held = @($Context.Holders | Where-Object { $Context.PrivilegedRoleIds.ContainsKey($_.RoleId) } | ForEach-Object RoleId | Sort-Object -Unique)
+            $findings = @(foreach ($roleId in $held) {
+                    if (@($strong | Where-Object { Test-PolicyCoversRole $_ $roleId }).Count) { continue }
+                    $name = if ($Context.RoleNames.ContainsKey($roleId)) { $Context.RoleNames[$roleId] } else { $roleId }
+                    $count = @($Context.Holders | Where-Object RoleId -eq $roleId | ForEach-Object PrincipalId | Sort-Object -Unique).Count
+                    New-Finding $name "Held by $count principal(s), but no policy requires phishing-resistant MFA for this role."
+                })
+            $names = @($gaPolicies | ForEach-Object { Get-Value $_ 'displayName' }) -join '; '
+            if ($findings.Count) { return (New-Outcome Warn "Global Administrators need phishing-resistant MFA ($names), but $($findings.Count) other privileged role(s) held in the tenant don't. Add them to the policy.$note" @($findings | Sort-Object Subject)) }
+            return (New-Outcome Pass "Every privileged role held in the tenant needs phishing-resistant MFA: $names.$note")
+        }
+    }
+    [pscustomobject]@{
+        Id = 'CA-07'; Area = 'Conditional Access'; Severity = 'Medium'
+        Title = 'Device code flow blocked'
+        Needs = @('ConditionalAccess')
+        Test = {
+            param($Context)
+            $blocking = @(Get-Value $Context.Snapshot 'Datasets', 'ConditionalAccess', 'Items' | Where-Object {
+                    $null -ne $_ -and "$(Get-Value $_ 'conditions', 'authenticationFlows', 'transferMethods')" -match '\bdeviceCodeFlow\b' -and
+                    @(Get-Value $_ 'grantControls', 'builtInControls') -contains 'block'
+                })
+            $full = @($blocking | Where-Object {
+                    "$(Get-Value $_ 'state')" -eq 'enabled' -and @(Get-Value $_ 'conditions', 'users', 'includeUsers') -contains 'All' -and (Test-PolicyForEveryApp $_)
+                })
+            if ($full.Count) { return (New-Outcome Pass "Enabled policy blocks device code flow for all users and apps: $(@($full | ForEach-Object { Get-Value $_ 'displayName' }) -join '; ').") }
+            $partial = @(foreach ($p in $blocking) {
+                    $why = if ("$(Get-Value $p 'state')" -ne 'enabled') { "it's $(Get-Value $p 'state')" } else { "it covers only some users or apps" }
+                    New-Finding "$(Get-Value $p 'displayName')" "Blocks device code flow, but $why."
+                })
+            $add = New-Finding 'Conditional Access' 'Add a policy: all users, all resources, conditions Authentication flows: Device code flow, grant block. Exclude the break-glass accounts, and the Device Registration Service if devices are registered with device codes.'
+            return (New-Outcome Warn 'No enabled policy blocks device code flow for all users. Attackers send device codes in phishing messages to get tokens without a password prompt; Microsoft recommends blocking it wherever it isn''t needed.' @(@($partial) + $add))
+        }
+    }
+    [pscustomobject]@{
+        Id = 'CA-08'; Area = 'Conditional Access'; Severity = 'Medium'
+        Title = 'Sign-in frequency for administrators'
+        Needs = @('ConditionalAccess')
+        Test = {
+            param($Context)
+            $match = @(Get-EnabledPolicy $Context | Where-Object {
+                    (Test-PolicyForEveryApp $_) -and (Test-PolicyCoversRole $_ $GlobalAdminRoleId) -and (Get-Value $_ 'sessionControls', 'signInFrequency', 'isEnabled') -eq $true
+                })
+            if ($match.Count) {
+                $what = @(foreach ($p in $match) {
+                        $f = Get-Value $p 'sessionControls', 'signInFrequency'
+                        $every = if ("$(Get-Value $f 'frequencyInterval')" -eq 'everyTime') { 'every time' } else { "every $(Get-Value $f 'value') $(Get-Value $f 'type')" }
+                        "$(Get-Value $p 'displayName') ($every)"
+                    })
+                return (New-Outcome Pass "Global Administrators must sign in again on a schedule: $($what -join '; ').")
+            }
+            return (New-Outcome Warn 'No enabled policy sets a sign-in frequency for Global Administrators on all apps, so an admin session, or a stolen admin token, stays valid for up to 90 days.' `
+                    @(New-Finding 'Conditional Access' 'Set Session > Sign-in frequency (for example, every 4 to 12 hours) on a policy for the privileged roles and all resources.'))
+        }
+    }
+    [pscustomobject]@{
+        Id = 'CA-09'; Area = 'Conditional Access'; Severity = 'Medium'
+        Title = 'Policies that name deleted users, groups or roles'
+        Needs = @('ConditionalAccess', 'Users')
+        Test = {
+            param($Context)
+            $guid = '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$'
+            $roles = $Context.Status['RoleDefinitions'] -eq 'Collected'
+            $roleIds = @{}
+            foreach ($rd in @(Get-Value $Context.Snapshot 'Datasets', 'RoleDefinitions', 'Items')) {
+                if ($null -eq $rd) { continue }
+                foreach ($f in 'id', 'templateId') { if ("$(Get-Value $rd $f)") { $roleIds["$(Get-Value $rd $f)"] = $true } }
+            }
+            $groups = $Context.Status['CaGroups'] -eq 'Collected'
+            $findings = foreach ($p in @(Get-Value $Context.Snapshot 'Datasets', 'ConditionalAccess', 'Items' | Where-Object { $null -ne $_ -and "$(Get-Value $_ 'state')" -ne 'disabled' } | Sort-Object { "$(Get-Value $_ 'displayName')" })) {
+                $u = Get-Value $p 'conditions', 'users'
+                foreach ($side in 'include', 'exclude') {
+                    $gone = [Collections.Generic.List[string]]::new()
+                    $users = @(Get-Value $u "$($side)Users" | Where-Object { "$_" -match $guid -and -not $Context.UsersById.ContainsKey("$_") })
+                    if ($users.Count) { $gone.Add("$($users.Count) user(s) ($($users -join ', '))") }
+                    if ($groups) {
+                        $g = @(Get-Value $u "$($side)Groups" | Where-Object { $Context.CaGroups.ContainsKey("$_") -and -not $Context.CaGroups["$_"].Found })
+                        if ($g.Count) { $gone.Add("$($g.Count) group(s) ($($g -join ', '))") }
+                    }
+                    if ($roles) {
+                        $r = @(Get-Value $u "$($side)Roles" | Where-Object { "$_" -match $guid -and -not $roleIds.ContainsKey("$_") })
+                        if ($r.Count) { $gone.Add("$($r.Count) role(s) ($($r -join ', '))") }
+                    }
+                    if ($gone.Count -eq 0) { continue }
+                    $effect = if ($side -eq 'include') { 'The policy covers fewer people than it was written for; point it at what replaced them.' } else { 'Remove the stale exclusion.' }
+                    $verb = if ($side -eq 'include') { 'Includes' } else { 'Excludes' }
+                    New-Finding "$(Get-Value $p 'displayName')" "$verb $($gone -join ', ') that no longer exist. $effect"
+                }
+            }
+            $findings = @($findings)
+            $notes = @(
+                if (-not $groups) { "Groups weren't checked ($($Context.Status['CaGroups']))." }
+                if (-not $roles) { "Roles weren't checked ($($Context.Status['RoleDefinitions']))." }
+            )
+            $note = if ($notes.Count) { ' ' + ($notes -join ' ') } else { '' }
+            if ($findings.Count) { return (New-Outcome Warn "$($findings.Count) policy setting(s) name users, groups or roles that no longer exist.$note" $findings) }
+            return (New-Outcome Pass "Every user, group and role the policies name still exists.$note")
+        }
+    }
+    [pscustomobject]@{
+        Id = 'CA-10'; Area = 'Conditional Access'; Severity = 'Medium'
+        Title = 'Risk-based policies'
+        Needs = @('ConditionalAccess', 'Subscriptions')
+        Test = {
+            param($Context)
+            $p2 = @(Get-Value $Context.Snapshot 'Datasets', 'Subscriptions', 'Items' | Where-Object {
+                    $null -ne $_ -and "$(Get-Value $_ 'status')" -in 'Enabled', 'Warning' -and @(Get-Value $_ 'servicePlans') -contains 'AAD_PREMIUM_P2'
+                })
+            if ($p2.Count -eq 0) { return (New-Outcome Skipped 'Risk-based policies need Microsoft Entra ID P2, which no active subscription carries.') }
+            $findings = [Collections.Generic.List[object]]::new()
+            $passed = [Collections.Generic.List[string]]::new()
+            foreach ($kind in @(
+                    @{ Field = 'userRiskLevels'; Name = 'user risk'; Fix = 'Add a policy: all users, all resources, user risk High, grant require a secure password change and MFA (or block).' }
+                    @{ Field = 'signInRiskLevels'; Name = 'sign-in risk'; Fix = 'Add a policy: all users, all resources, sign-in risk Medium and High, grant require MFA (or block).' }
+                )) {
+                $risky = @(Get-EnabledPolicy $Context | Where-Object { @(Get-Value $_ 'conditions', $kind.Field | Where-Object { $_ -and $_ -ne 'none' }).Count })
+                $all = @($risky | Where-Object { @(Get-Value $_ 'conditions', 'users', 'includeUsers') -contains 'All' })
+                if ($all.Count) { $passed.Add("$($kind.Name): $(@($all | ForEach-Object { Get-Value $_ 'displayName' }) -join '; ')"); continue }
+                $scoped = if ($risky.Count) { " $($risky.Count) policy(ies) act on it for some users only: $(@($risky | ForEach-Object { Get-Value $_ 'displayName' }) -join '; ')." } else { '' }
+                $findings.Add((New-Finding "No $($kind.Name) policy for all users" "$($kind.Fix)$scoped"))
+            }
+            if ($findings.Count) { return (New-Outcome Warn "The tenant has P2, but $($findings.Count) kind(s) of risk Identity Protection detects lead to no Conditional Access action for all users." $findings.ToArray()) }
+            return (New-Outcome Pass "Enabled policies act on risk for all users. $($passed -join '. ').")
+        }
+    }
+    [pscustomobject]@{
+        Id = 'CA-11'; Area = 'Conditional Access'; Severity = 'Medium'
+        Title = 'High-impact apps excluded from policies'
+        Needs = @('ConditionalAccess')
+        Test = {
+            param($Context)
+            $other = 0
+            $findings = foreach ($p in @(Get-EnabledPolicy $Context | Sort-Object { "$(Get-Value $_ 'displayName')" })) {
+                $excluded = @(Get-Value $p 'conditions', 'applications', 'excludeApplications' | Where-Object { $_ })
+                $high = @($excluded | Where-Object { $HighImpactApps.Contains("$_") } | ForEach-Object { $HighImpactApps["$_"] })
+                $other += $excluded.Count - $high.Count
+                if ($high.Count) { New-Finding "$(Get-Value $p 'displayName')" "Excludes $($high -join ', ')." }
+            }
+            $findings = @($findings)
+            $note = if ($other) { " $other other app exclusion(s) weren't judged; check them too." } else { '' }
+            if ($findings.Count) { return (New-Outcome Warn "$($findings.Count) enabled policy(ies) exclude apps that manage the tenant or reach most of its data, so the policy doesn't protect the sign-ins that matter most.$note" $findings) }
+            return (New-Outcome Pass "No enabled policy excludes an admin portal, Azure management, Microsoft Graph or Office 365.$note")
         }
     }
     [pscustomobject]@{

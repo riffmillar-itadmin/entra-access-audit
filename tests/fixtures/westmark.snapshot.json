@@ -1,5 +1,5 @@
 {
-  "SchemaVersion": 8,
+  "SchemaVersion": 9,
   "ToolVersion": "0.7.0",
   "CollectedAt": "2026-11-01T12:00:00Z",
   "TenantId": "00000000-0000-4000-8000-000000000999",
@@ -1450,7 +1450,9 @@
           "modifiedDateTime": "2026-06-01T00:00:00Z",
           "conditions": {
             "users": {
-              "includeUsers": [],
+              "includeUsers": [
+                "00000000-0000-4000-8000-000000000099"
+              ],
               "excludeUsers": [
                 "00000000-0000-4000-8000-000000000002",
                 "00000000-0000-4000-8000-000000000003"
@@ -1466,7 +1468,9 @@
               "includeApplications": [
                 "All"
               ],
-              "excludeApplications": []
+              "excludeApplications": [
+                "797f4846-ba00-4fd7-ba43-dac1f8f63013"
+              ]
             },
             "clientAppTypes": [
               "all"
@@ -1586,6 +1590,69 @@
               "displayName": "Dana Kim",
               "userPrincipalName": "dana.kim@westmark.example"
             }
+          ]
+        }
+      ]
+    },
+    "AuthStrengths": {
+      "Status": "Collected",
+      "Reason": "",
+      "Items": [
+        {
+          "id": "00000000-0000-0000-0000-000000000002",
+          "displayName": "Multifactor authentication",
+          "policyType": "builtIn",
+          "allowedCombinations": [
+            "windowsHelloForBusiness",
+            "fido2",
+            "x509CertificateMultiFactor",
+            "deviceBasedPush",
+            "temporaryAccessPassOneTime",
+            "temporaryAccessPassMultiUse",
+            "password,microsoftAuthenticatorPush",
+            "password,softwareOath",
+            "password,hardwareOath",
+            "password,sms",
+            "password,voice"
+          ]
+        },
+        {
+          "id": "00000000-0000-0000-0000-000000000003",
+          "displayName": "Passwordless MFA",
+          "policyType": "builtIn",
+          "allowedCombinations": [
+            "windowsHelloForBusiness",
+            "fido2",
+            "x509CertificateMultiFactor",
+            "deviceBasedPush"
+          ]
+        },
+        {
+          "id": "00000000-0000-0000-0000-000000000004",
+          "displayName": "Phishing-resistant MFA",
+          "policyType": "builtIn",
+          "allowedCombinations": [
+            "windowsHelloForBusiness",
+            "fido2",
+            "x509CertificateMultiFactor"
+          ]
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000611",
+          "displayName": "Westmark admin passkeys",
+          "policyType": "custom",
+          "allowedCombinations": [
+            "fido2",
+            "windowsHelloForBusiness"
+          ]
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000612",
+          "displayName": "Westmark passkeys or Authenticator",
+          "policyType": "custom",
+          "allowedCombinations": [
+            "fido2",
+            "deviceBasedPush"
           ]
         }
       ]
