@@ -87,6 +87,9 @@ BeforeAll {
             '/v1.0/oauth2PermissionGrants' = ConvertTo-Page @([pscustomobject]@{ id = 'pg1'; clientId = 'sp1'; consentType = 'AllPrincipals'; principalId = $null; resourceId = 'graph-sp'; scope = 'User.Read Mail.Send' })
             '/v1.0/identity/conditionalAccess/policies' = ConvertTo-Page @([pscustomobject]@{ id = 'p1'; displayName = 'Policy'; state = 'enabled' })
             '/v1.0/policies/identitySecurityDefaultsEnforcementPolicy' = [pscustomobject]@{ id = 'sd'; isEnabled = $false }
+            '/v1.0/policies/authenticationStrengthPolicies' = ConvertTo-Page @(
+                [pscustomobject]@{ id = '00000000-0000-0000-0000-000000000004'; displayName = 'Phishing-resistant MFA'; description = 'Built in'; policyType = 'builtIn'
+                    requirementsSatisfied = 'mfa'; createdDateTime = '2021-12-01T00:00:00Z'; allowedCombinations = @('windowsHelloForBusiness', 'fido2', 'x509CertificateMultiFactor'); combinationConfigurations = @() })
             '/v1.0/policies/authorizationPolicy' = [pscustomobject]@{ id = 'authorizationPolicy'; displayName = 'Authorization Policy'; allowInvitesFrom = 'everyone'
                 allowedToUseSSPR = $true; allowEmailVerifiedUsersToJoinOrganization = $false; allowUserConsentForRiskyApps = $null; blockMsolPowerShell = $false
                 guestUserRoleId = '10dae51f-b6af-4016-8d66-8c2a99b929b3'
@@ -211,6 +214,21 @@ Describe 'Get-TenantSnapshot' {
         @($subs[0].servicePlans) | Should -Be @('AAD_PREMIUM', 'AAD_PREMIUM_P2')
         $subs[0].isTrial | Should -BeTrue
         ConvertTo-UtcDate $subs[0].nextLifecycleDateTime | Should -Be ([datetime]::new(2026, 11, 13, 0, 0, 0, [DateTimeKind]::Utc))
+    }
+
+    It 'keeps the authentication strengths to the methods each allows' {
+        $s = Get-Collected
+        $items = @($s.Datasets.AuthStrengths.Items)
+        $items.Count | Should -Be 1
+        @($items[0].PSObject.Properties.Name) | Should -Be @('id', 'displayName', 'policyType', 'allowedCombinations')
+        @($items[0].allowedCombinations) | Should -Be @('windowsHelloForBusiness', 'fido2', 'x509CertificateMultiFactor')
+    }
+
+    It 'marks the authentication strengths Denied when refused, and still reads Conditional Access' {
+        $Fail['/v1.0/policies/authenticationStrengthPolicies'] = $Denied
+        $s = Get-Collected
+        $s.Datasets.AuthStrengths.Status | Should -Be 'Denied'
+        $s.Datasets.ConditionalAccess.Status | Should -Be 'Collected'
     }
 
     It 'marks the subscriptions Denied when Organization.Read.All was not granted, and carries on' {
