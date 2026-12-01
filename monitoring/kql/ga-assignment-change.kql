@@ -4,6 +4,11 @@
 // account that isn't a break-glass account. Runs every 5 minutes on rows
 // ingested in the last 5 minutes, so a change usually sends one email (two
 // when Azure runs a check late).
+// A change made in PIM writes three rows: "... requested" and "... completed"
+// by the person who made it, and the directory change by the MS-PIM service.
+// Only the "completed" row is kept, so one change sends one email that names
+// who made it. A PIM role that ends on its own schedule is logged only by
+// MS-PIM, so it sends no email.
 // 62e90394-69f5-4237-9190-012177145e10 is Global Administrator's role
 // template ID, the same in every tenant. Member is the user, group or
 // service principal the role was given to or taken from.
@@ -13,6 +18,8 @@ AuditLogs
 | where Category == "RoleManagement"
 | where OperationName has_any ("member to role", "member from role")
 | where tostring(TargetResources) has "Global Administrator" or tostring(TargetResources) has globalAdmin
+| where OperationName !has "requested"
+| where tostring(InitiatedBy.app.displayName) != "MS-PIM"
 | mv-apply T = TargetResources on (
     where tostring(T.type) in ("User", "Group", "ServicePrincipal")
     | take 1

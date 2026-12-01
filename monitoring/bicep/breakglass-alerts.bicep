@@ -130,7 +130,7 @@ resource signInRule 'Microsoft.Insights/scheduledQueryRules@2023-12-01' = {
         }
       ]
     }
-    autoMitigate: true
+    autoMitigate: false
     actions: {
       actionGroups: [
         actionGroup.id
@@ -176,7 +176,7 @@ resource configChangeRule 'Microsoft.Insights/scheduledQueryRules@2023-12-01' = 
         }
       ]
     }
-    autoMitigate: true
+    autoMitigate: false
     actions: {
       actionGroups: [
         actionGroup.id
@@ -222,7 +222,7 @@ resource gaAssignmentRule 'Microsoft.Insights/scheduledQueryRules@2023-12-01' = 
         }
       ]
     }
-    autoMitigate: true
+    autoMitigate: false
     actions: {
       actionGroups: [
         actionGroup.id

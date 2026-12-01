@@ -107,7 +107,7 @@
     "watchedIds": "[if(empty(parameters('emergencyAccessGroupId')), variables('quotedBreakGlassIds'), format('{0}, \"{1}\"', variables('quotedBreakGlassIds'), parameters('emergencyAccessGroupId')))]",
     "signInQuery": "[replace(variables('$fxv#0'), '__BREAK_GLASS_OBJECT_IDS__', variables('quotedBreakGlassIds'))]",
     "configChangeQuery": "[replace(variables('$fxv#1'), '__WATCHED_OBJECT_IDS__', variables('watchedIds'))]",
-    "gaAssignmentQuery": "// Global Administrator assignment change (optional): any account added to or\n// removed from Global Administrator, directly or through PIM, active or\n// eligible. Sev 1. Catches what bg-config-change doesn't: a change to an\n// account that isn't a break-glass account. Runs every 5 minutes on rows\n// ingested in the last 5 minutes, so a change usually sends one email (two\n// when Azure runs a check late).\n// 62e90394-69f5-4237-9190-012177145e10 is Global Administrator's role\n// template ID, the same in every tenant. Member is the user, group or\n// service principal the role was given to or taken from.\nlet globalAdmin = \"62e90394-69f5-4237-9190-012177145e10\";\nAuditLogs\n| where ingestion_time() > ago(5m)\n| where Category == \"RoleManagement\"\n| where OperationName has_any (\"member to role\", \"member from role\")\n| where tostring(TargetResources) has \"Global Administrator\" or tostring(TargetResources) has globalAdmin\n| mv-apply T = TargetResources on (\n    where tostring(T.type) in (\"User\", \"Group\", \"ServicePrincipal\")\n    | take 1\n    | extend Member = coalesce(tostring(T.userPrincipalName), tostring(T.displayName), tostring(T.id))\n  )\n| project TimeGenerated, OperationName, Result,\n    Initiator = coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName)),\n    Member,\n    CorrelationId\n",
+    "gaAssignmentQuery": "// Global Administrator assignment change (optional): any account added to or\n// removed from Global Administrator, directly or through PIM, active or\n// eligible. Sev 1. Catches what bg-config-change doesn't: a change to an\n// account that isn't a break-glass account. Runs every 5 minutes on rows\n// ingested in the last 5 minutes, so a change usually sends one email (two\n// when Azure runs a check late).\n// A change made in PIM writes three rows: \"... requested\" and \"... completed\"\n// by the person who made it, and the directory change by the MS-PIM service.\n// Only the \"completed\" row is kept, so one change sends one email that names\n// who made it. A PIM role that ends on its own schedule is logged only by\n// MS-PIM, so it sends no email.\n// 62e90394-69f5-4237-9190-012177145e10 is Global Administrator's role\n// template ID, the same in every tenant. Member is the user, group or\n// service principal the role was given to or taken from.\nlet globalAdmin = \"62e90394-69f5-4237-9190-012177145e10\";\nAuditLogs\n| where ingestion_time() > ago(5m)\n| where Category == \"RoleManagement\"\n| where OperationName has_any (\"member to role\", \"member from role\")\n| where tostring(TargetResources) has \"Global Administrator\" or tostring(TargetResources) has globalAdmin\n| where OperationName !has \"requested\"\n| where tostring(InitiatedBy.app.displayName) != \"MS-PIM\"\n| mv-apply T = TargetResources on (\n    where tostring(T.type) in (\"User\", \"Group\", \"ServicePrincipal\")\n    | take 1\n    | extend Member = coalesce(tostring(T.userPrincipalName), tostring(T.displayName), tostring(T.id))\n  )\n| project TimeGenerated, OperationName, Result,\n    Initiator = coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName)),\n    Member,\n    CorrelationId\n",
     "timing": {
       "evaluationFrequency": "PT5M",
       "windowSize": "PT1H"
@@ -167,7 +167,7 @@
             }
           ]
         },
-        "autoMitigate": true,
+        "autoMitigate": false,
         "actions": {
           "actionGroups": [
             "[resourceId('Microsoft.Insights/actionGroups', parameters('actionGroupName'))]"
@@ -212,7 +212,7 @@
             }
           ]
         },
-        "autoMitigate": true,
+        "autoMitigate": false,
         "actions": {
           "actionGroups": [
             "[resourceId('Microsoft.Insights/actionGroups', parameters('actionGroupName'))]"
@@ -258,7 +258,7 @@
             }
           ]
         },
-        "autoMitigate": true,
+        "autoMitigate": false,
         "actions": {
           "actionGroups": [
             "[resourceId('Microsoft.Insights/actionGroups', parameters('actionGroupName'))]"

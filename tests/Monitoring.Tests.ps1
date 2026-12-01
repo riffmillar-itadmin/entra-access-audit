@@ -81,6 +81,13 @@ Describe 'Break-glass alert queries' {
         $Queries['ga-assignment-change'] | Should -Match '"Global Administrator"'
     }
 
+    It 'keeps one row for a Global Administrator change made in PIM' {
+        # Regression from the lab deploy test: one PIM add sent three emails,
+        # for the requested row, the completed row and MS-PIM's directory change.
+        $Queries['ga-assignment-change'] | Should -Match '(?m)^\| where OperationName !has "requested"$'
+        $Queries['ga-assignment-change'] | Should -Match '(?m)^\| where tostring\(InitiatedBy\.app\.displayName\) != "MS-PIM"$'
+    }
+
 }
 
 Describe 'Break-glass alert template' {
@@ -96,7 +103,9 @@ Describe 'Break-glass alert template' {
         foreach ($v in $versions) { $v | Should -BeGreaterOrEqual '2023-12-01' }
     }
 
-    It 'gives each rule its severity, timing, query and an automatic resolve' {
+    It 'gives each rule its severity, timing and query, and no automatic resolve' {
+        # Regression from the lab deploy test: stateful rules sent a Resolved
+        # email with the same subject, and hold back a repeat until resolved.
         foreach ($symbol in $Rules.Keys) {
             $r = $Rules[$symbol]
             $block = Get-RuleBlock $symbol
@@ -104,7 +113,7 @@ Describe 'Break-glass alert template' {
             $block | Should -Match "(?m)^\s*severity: $($r.Severity)$" -Because $symbol
             $block | Should -Match 'evaluationFrequency: timing\.evaluationFrequency' -Because $symbol
             $block | Should -Match 'windowSize: timing\.windowSize' -Because $symbol
-            $block | Should -Match '(?m)^\s*autoMitigate: true$' -Because $symbol
+            $block | Should -Match '(?m)^\s*autoMitigate: false$' -Because $symbol
             $block | Should -Match "timeAggregation: 'Count'" -Because $symbol
         }
         $Bicep | Should -Match "evaluationFrequency: 'PT5M'"
@@ -168,6 +177,14 @@ Describe 'Built ARM template' {
             }
             $found | Should -Contain $true -Because "$name.kql isn't in the built template; run bicep build"
         }
+    }
+
+    It 'builds every rule without an automatic resolve' {
+        $json = [IO.File]::ReadAllText($JsonPath) | ConvertFrom-Json
+        # Symbolic-name resources: an object keyed by the Bicep symbol, not an array.
+        $rules = @($json.resources.PSObject.Properties | ForEach-Object Value | Where-Object type -eq 'Microsoft.Insights/scheduledQueryRules')
+        $rules.Count | Should -Be 3
+        foreach ($rule in $rules) { $rule.properties.autoMitigate | Should -Be $false -Because $rule.name }
     }
 
     It 'matches what the Bicep file builds today' {
