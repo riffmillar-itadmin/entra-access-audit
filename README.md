@@ -1,7 +1,7 @@
 # Entra access audit
 
 A read-only PowerShell audit of who can get into a Microsoft Entra ID tenant,
-and how. It reads the tenant through Microsoft Graph and reports on seven areas:
+and how. It reads the tenant through Microsoft Graph and reports on eight areas:
 
 - **Privileged roles:** how many Global Administrators there are, roles held
   permanently or eligible with no end date, roles people granted themselves,
@@ -30,6 +30,10 @@ and how. It reads the tenant through Microsoft Graph and reports on seven areas:
   message and voice call are allowed for sign-in, cross-tenant defaults open
   to every organization, whether the break-glass accounts would work, and
   whether a P1 or P2 trial is about to end.
+- **Devices:** devices that haven't signed in for 90 days, whether joining or
+  registering a device needs MFA, whether users become local administrator on
+  the devices they join, whether Windows LAPS is on, and whether users can read
+  their own devices' BitLocker keys.
 
 It writes an HTML report, a CSV with one row per finding, and a JSON file. It
 runs on Windows PowerShell 5.1 and PowerShell 7, needs only the
@@ -92,10 +96,11 @@ writes only its report files, and a snapshot when you ask for one.
 | `AuditLog.Read.All` | Sign-in activity, each break-glass account's latest sign-ins from the sign-in log, the MFA registration report, and role changes in the directory audit log |
 | `RoleManagement.Read.Directory` | Directory role definitions, assignments, PIM eligibility and schedules, and PIM's activation settings for each role |
 | `Application.Read.All` | App registrations and enterprise apps (service principals): their secrets, certificates, owners, publisher and state, and Graph permissions granted to apps |
-| `Policy.Read.All` | Conditional Access policies and the authentication strengths they can require, security defaults, the authorization policy (user consent, default user permissions, guest settings), the authentication methods policy and the default cross-tenant access settings |
+| `Policy.Read.All` | Conditional Access policies and the authentication strengths they can require, security defaults, the authorization policy (user consent, default user permissions, guest settings), the authentication methods policy, the default cross-tenant access settings, and the device registration settings (who can join or register devices, MFA to do so, local administrators, Windows LAPS) |
 | `DelegatedPermissionGrant.Read.All` | Delegated permissions that admins or users consented to for apps |
 | `GroupMember.Read.All` | Members and owners of the groups that hold a directory role, and of the groups Conditional Access policies include or exclude |
 | `Organization.Read.All` | The tenant's subscriptions: each one's product, state, whether it is a trial, when it next changes state, and the service plans it carries |
+| `Device.Read.All` | Devices: name, operating system, how each is joined, whether it is enabled, and when it last signed in and was registered |
 
 `Application.Read.All` also reads the owners of the enterprise apps that hold a
 Microsoft Graph permission or a role. For PIM's activation settings Microsoft
@@ -193,6 +198,11 @@ expired or been suspended. Two cases are different:
 | TEN-05 | Tenant settings | Low | Cross-tenant access defaults | Warn when the defaults allow B2B direct connect, or redeem invitations automatically, for every other organization. |
 | TEN-06 | Tenant settings | High | Break-glass accounts | Fail for a `BreakGlassAccounts` account that is missing, disabled, synced from on-premises, not an active Global Administrator, or reached by an enforced Conditional Access policy. Warn when one hasn't signed in successfully within 90 days, by its sign-in activity or the sign-in log (a failed attempt isn't a test), when it can't be told whether a policy reaches one, and when none or only one is listed. |
 | TEN-07 | Tenant settings | Medium | Entra ID P1 or P2 ending | Warn when the only subscriptions carrying P1 or P2 are trials ending within `LicenceExpiryDays` (30), naming the checks that will be Skipped. Fail when they have expired (grace period) or been suspended. A paid subscription's renewal date doesn't count. |
+| DEV-01 | Devices | Low | Stale devices | Warn for an enabled device with no sign-in for `StaleDays` (90), or none recorded since it was registered that long ago. Hybrid joined devices are disabled in Active Directory. Graph updates a device's sign-in time only every few days. |
+| DEV-02 | Devices | Medium | MFA to join or register a device | Warn unless the device settings require MFA, or an enabled Conditional Access policy for all users on the Register or join devices action does. |
+| DEV-03 | Devices | Medium | Local administrators on Entra-joined devices | Warn when every user who joins a device becomes its local administrator. Names who holds the Device Local Administrator role, and whether Global Administrators are local administrators. |
+| DEV-04 | Devices | Medium | Windows LAPS | Warn when Microsoft Entra LAPS is off, so joined devices can't back up a rotating local administrator password. |
+| DEV-05 | Devices | Low | Users can read BitLocker keys of their devices | Warn when users can read the BitLocker recovery keys of the devices they own. Skipped on snapshots from before 1.4.0. |
 
 Privileged roles are Global Administrator and the other built-in roles that
 can take over the tenant or its security, such as Privileged Role
@@ -241,7 +251,7 @@ folder, so keep your thresholds file somewhere else and name it with
 ### Unattended runs
 
 For a scheduled audit, sign in as an app instead of a person. Register an app
-in the tenant, grant it the eight permissions above as **Application**
+in the tenant, grant it the nine permissions above as **Application**
 permissions with admin consent, add a certificate to it, and run:
 
 ```powershell
@@ -251,6 +261,12 @@ permissions with admin consent, add a certificate to it, and run:
 The certificate must be in the current user's or the local machine's
 certificate store.
 
+An app can't read the device registration settings with `Policy.Read.All`:
+Microsoft allows only `Policy.Read.DeviceConfiguration` for that. Grant it too
+if you want DEV-02, DEV-03 and DEV-04 in unattended runs. Without it, the
+dataset is recorded as Denied, those checks are Skipped, and the run exits
+with code 2, as it does for any refused read.
+
 ## Thresholds
 
 Copy `EntraAccessAudit.example.psd1` to `EntraAccessAudit.local.psd1` beside the
@@ -259,7 +275,7 @@ there, or the file named by `-ProfilePath`. The example documents each setting:
 
 | Setting | Default | Used by |
 | --- | --- | --- |
-| `StaleDays` | 90 | STALE-01 to STALE-04 |
+| `StaleDays` | 90 | STALE-01 to STALE-04, DEV-01 |
 | `CredentialExpiryDays` | 30 | APP-02 |
 | `MaxSecretLifetimeDays` | 365 | APP-03 |
 | `MinGlobalAdmins`, `MaxGlobalAdmins` | 2, 4 | ROLE-01 |
@@ -451,6 +467,7 @@ tests and I decide what ships.
 
 | Version | Date | Changes |
 | --- | --- | --- |
+| 1.4.0 | 2026-12-02 | Now with 55 checks. New Devices area: DEV-01 stale devices, DEV-02 MFA to join or register a device (from the device settings or a Conditional Access policy on Register or join devices), DEV-03 local administrators on Entra-joined devices, DEV-04 Windows LAPS, DEV-05 users who can read their own devices' BitLocker keys. New scope `Device.Read.All` for the device list; the device registration settings and the BitLocker setting are read with `Policy.Read.All` (an app needs `Policy.Read.DeviceConfiguration` for the registration settings). Snapshot schema 10; on older snapshots DEV-01 to DEV-05 are Skipped. |
 | 1.3.1 | 2026-12-01 | Break-glass alerts, from a lab deploy test: the rules no longer resolve automatically, so they don't send a Resolved email after each alert, and a real repeat isn't held back until the first alert resolves. `bg-ga-assignment-change` keeps only the completed row of a PIM change, so one change sends one email, not three; a PIM role that ends on schedule sends none. Redeploy the template to update existing rules. No audit changes. |
 | 1.3.0 | 2026-12-01 | Now with 50 checks: deeper Conditional Access. CA-06 phishing-resistant MFA for administrators, judging a custom authentication strength by the methods it allows. CA-07 device code flow blocked. CA-08 sign-in frequency for administrators. CA-09 policies that name deleted users, groups or roles. CA-10 risk-based policies (P2; Skipped without it). CA-11 high-impact apps, such as Azure management and the admin portals, excluded from policies. No new scope: the authentication strengths are read with `Policy.Read.All`. Snapshot schema 9; on older snapshots CA-06 knows only Microsoft's built-in phishing-resistant strength, and says so for a custom one. |
 | 1.2.1 | 2026-11-30 | Break-glass alerts: `bg-signin`'s results show `SignInTime`, when the sign-in happened, from `CreatedDateTime`, and `Ingested`, when it reached the workspace, because in a lab drill some results (50074, 50140) were logged 20 to 40 minutes after the sign-in. The monitoring README says so, and that a check Azure runs late can send a second email for the same row, with a different Alert ID; muting repeats would hide a real second sign-in, so the templates accept it. The test steps no longer blame a leftover private window for a late sign-in email, which was the drill's own row logged late, and say how to tell the two apart. No changes to the audit. |

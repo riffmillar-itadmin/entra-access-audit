@@ -2,8 +2,8 @@
 .SYNOPSIS
     Audits who can get into a Microsoft Entra ID tenant and how: privileged
     roles, stale and guest accounts, MFA coverage, app credentials and
-    permissions, service accounts, Conditional Access gaps and tenant-wide
-    settings. Read-only.
+    permissions, service accounts, Conditional Access gaps, tenant-wide
+    settings and devices. Read-only.
 
 .DESCRIPTION
     Read-only by design. Every call to Microsoft Graph goes through one function
@@ -213,6 +213,11 @@
                        isn't held back; one PIM change to Global
                        Administrator sends one email, not three. No audit
                        changes.
+    1.4.0  2026-12-02  Devices area, 55 checks: DEV-01 stale devices,
+                       DEV-02 MFA to join or register, DEV-03 local admins
+                       on joined devices, DEV-04 Windows LAPS, DEV-05 users
+                       reading their BitLocker keys. New scope
+                       Device.Read.All. Snapshot schema 10.
 #>
 
 [CmdletBinding()]
@@ -229,8 +234,8 @@ param(
 
 Set-StrictMode -Version Latest
 
-$EntraAccessAuditVersion = '1.3.1'
-$SnapshotSchemaVersion = 9
+$EntraAccessAuditVersion = '1.4.0'
+$SnapshotSchemaVersion = 10
 
 # The delegated scopes the collector asks for. All read-only.
 $AuditScopes = @(
@@ -242,12 +247,16 @@ $AuditScopes = @(
     'DelegatedPermissionGrant.Read.All'
     'GroupMember.Read.All'
     'Organization.Read.All'
+    'Device.Read.All'
 )
 
 # Microsoft Graph's own service principal, whose app roles are the Graph
 # application permissions. The same appId in every tenant.
 $GraphAppId = '00000003-0000-0000-c000-000000000000'
 $GlobalAdminRoleId = '62e90394-69f5-4237-9190-012177145e10'
+# Microsoft Entra Joined Device Local Administrator: local administrator on
+# every Entra-joined device (DEV-03).
+$DeviceLocalAdminRoleId = '9f06204d-73c1-4d4c-880a-6edb90606fd8'
 $PrivilegedRoleAdminRoleId = 'e8611ab8-c189-46e8-94e1-60213ab1f814'
 
 # Roles that can already change any group's members (ROLE-11) or any app's
@@ -275,6 +284,8 @@ $LaterDatasets = [ordered]@{
     Subscriptions       = 7
     BreakGlassSignIns   = 8
     AuthStrengths       = 9
+    Devices             = 10
+    DeviceRegistrationPolicy = 10
 }
 
 # The service plans that carry Microsoft Entra ID P1 and P2, and the datasets
@@ -644,6 +655,10 @@ function Get-TenantSnapshot {
     $datasets.AuthMethodsPolicy = Get-AuthMethodsPolicy
     $datasets.CrossTenantAccess = Get-CrossTenantAccess
     $datasets.Subscriptions = Get-Subscription
+    $datasets.DeviceRegistrationPolicy = Get-DeviceRegistrationPolicy
+
+    Write-Host 'Reading devices...'
+    $datasets.Devices = Read-Dataset -Uri '/v1.0/devices?$select=id,displayName,accountEnabled,approximateLastSignInDateTime,registrationDateTime,trustType,operatingSystem,isManaged,isCompliant&$top=999'
 
     Write-Host 'Reading Conditional Access and security defaults...'
     $datasets.ConditionalAccess = Read-Dataset -Uri '/v1.0/identity/conditionalAccess/policies' -Needs 'Microsoft Entra ID P1'
@@ -876,6 +891,7 @@ function Get-AuthorizationPolicy {
             defaultUserRolePermissions                = [ordered]@{
                 allowedToCreateApps             = Get-Value $p 'defaultUserRolePermissions', 'allowedToCreateApps'
                 allowedToCreateTenants          = Get-Value $p 'defaultUserRolePermissions', 'allowedToCreateTenants'
+                allowedToReadBitlockerKeysForOwnedDevice = Get-Value $p 'defaultUserRolePermissions', 'allowedToReadBitlockerKeysForOwnedDevice'
                 permissionGrantPoliciesAssigned = @(Get-Value $p 'defaultUserRolePermissions', 'permissionGrantPoliciesAssigned' | Where-Object { $null -ne $_ })
             }
         }
@@ -934,6 +950,47 @@ function Get-AuthStrength {
             }
         })
     return (New-Dataset -Status 'Collected' -Items $items)
+}
+
+function Get-DeviceRegistrationPolicy {
+    # Who can join and register devices, whether that needs MFA, how many
+    # devices each user can have, who becomes local administrator on a joined
+    # device, and whether Windows LAPS is on. An app needs
+    # Policy.Read.DeviceConfiguration to read it; a person, Policy.Read.All.
+    Read-PolicyObject -Uri '/v1.0/policies/deviceRegistrationPolicy' -Trim {
+        param($p)
+        [ordered]@{
+            userDeviceQuota              = Get-Value $p 'userDeviceQuota'
+            multiFactorAuthConfiguration = Get-Value $p 'multiFactorAuthConfiguration'
+            azureADRegistration          = [ordered]@{ allowedToRegister = ConvertTo-DeviceMembership (Get-Value $p 'azureADRegistration', 'allowedToRegister') }
+            azureADJoin                  = [ordered]@{
+                allowedToJoin = ConvertTo-DeviceMembership (Get-Value $p 'azureADJoin', 'allowedToJoin')
+                localAdmins   = [ordered]@{
+                    enableGlobalAdmins = Get-Value $p 'azureADJoin', 'localAdmins', 'enableGlobalAdmins'
+                    registeringUsers   = ConvertTo-DeviceMembership (Get-Value $p 'azureADJoin', 'localAdmins', 'registeringUsers')
+                }
+            }
+            localAdminPassword           = [ordered]@{ isEnabled = Get-Value $p 'localAdminPassword', 'isEnabled' }
+        }
+    }
+}
+
+function ConvertTo-DeviceMembership {
+    # A device registration membership as 'all', 'none' or 'selected', with
+    # the selected users and groups by ID.
+    param($Membership)
+    $type = "$(Get-Value $Membership '@odata.type')"
+    $kind = switch -Regex ($type) {
+        'allDeviceRegistrationMembership$' { 'all'; break }
+        'noDeviceRegistrationMembership$' { 'none'; break }
+        'enumeratedDeviceRegistrationMembership$' { 'selected'; break }
+        default { if ($type) { $type } else { $null } }
+    }
+    [ordered]@{
+        kind   = $kind
+        users  = @(Get-Value $Membership 'users' | Where-Object { $_ } | ForEach-Object { "$_" })
+        groups = @(Get-Value $Membership 'groups' | Where-Object { $_ } | ForEach-Object { "$_" })
+    }
 }
 
 function Get-CrossTenantAccess {
@@ -1485,6 +1542,17 @@ function Get-PolicyRule {
     # One rule of a PIM policy, by its ID, or $null.
     param($Policy, [string]$RuleId)
     return (@(Get-Value $Policy 'rules' | Where-Object { $null -ne $_ -and "$(Get-Value $_ 'id')" -eq $RuleId }) | Select-Object -First 1)
+}
+
+function Get-DeviceJoinText {
+    # How a device is joined, in the portal's words.
+    param([string]$TrustType)
+    switch ($TrustType) {
+        'AzureAd' { 'Microsoft Entra joined' }
+        'ServerAd' { 'hybrid joined' }
+        'Workplace' { 'Microsoft Entra registered' }
+        default { $TrustType }
+    }
 }
 
 function Get-TenantPolicy {
@@ -2854,6 +2922,129 @@ $AuditChecks = @(
             if ($held.Count -eq 0) { return (New-Outcome Pass 'No subscription carries Microsoft Entra ID P1 or P2, so the checks that need them are Skipped. Nothing is ending.') }
             $verb = if ($held.Count -gt 1) { 'come' } else { 'comes' }
             return (New-Outcome Pass "$($held -join ' and ') $verb from a subscription that isn't a trial ending within $days days.")
+        }
+    }
+    [pscustomobject]@{
+        Id = 'DEV-01'; Area = 'Devices'; Severity = 'Low'
+        Title = 'Stale devices'
+        Needs = @('Devices')
+        Test = {
+            param($Context)
+            $days = $Context.Profile.StaleDays
+            $stale = @(foreach ($d in @(Get-Value $Context.Snapshot 'Datasets', 'Devices', 'Items')) {
+                    if ($null -eq $d -or (Get-Value $d 'accountEnabled') -ne $true) { continue }
+                    $last = ConvertTo-UtcDate (Get-Value $d 'approximateLastSignInDateTime')
+                    $registered = ConvertTo-UtcDate (Get-Value $d 'registrationDateTime')
+                    if ($null -ne $last) {
+                        if ($last -ge $Context.StaleCutoff) { continue }
+                        $when = "Last sign-in $(Format-AuditDate $last)"
+                    } elseif ($null -ne $registered -and $registered -lt $Context.StaleCutoff) {
+                        $when = "No sign-in recorded; registered $(Format-AuditDate $registered)"
+                    } else { continue }
+                    $join = Get-DeviceJoinText "$(Get-Value $d 'trustType')"
+                    $os = "$(Get-Value $d 'operatingSystem')"
+                    $what = @($os, $join | Where-Object { $_ }) -join ', '
+                    [pscustomobject]@{ Name = "$(Get-Value $d 'displayName')"; Detail = "$when ($what)."; Hybrid = "$(Get-Value $d 'trustType')" -eq 'ServerAd' }
+                })
+            if ($stale.Count -eq 0) {
+                # Say so when there's nothing to judge, so an empty tenant doesn't read as a clean one.
+                $enabled = @(@(Get-Value $Context.Snapshot 'Datasets', 'Devices', 'Items') | Where-Object { $null -ne $_ -and (Get-Value $_ 'accountEnabled') -eq $true }).Count
+                if ($enabled -eq 0) { return (New-Outcome Pass 'No enabled devices are registered in the tenant, so none can be stale.') }
+                return (New-Outcome Pass "Every enabled device ($enabled) has signed in within the last $days days, or was registered since.")
+            }
+            $hybrid = @($stale | Where-Object Hybrid).Count
+            $note = if ($hybrid) { " $hybrid of them are hybrid joined: disable those in Active Directory, which syncs to Entra." } else { '' }
+            $findings = @($stale | Sort-Object Name | ForEach-Object { New-Finding $_.Name $_.Detail })
+            return (New-Outcome Warn "$($stale.Count) enabled device(s) haven't signed in for $days days. A stale device can still get tokens and can still satisfy device-based Conditional Access; disable each one, then delete it after a waiting period. Graph updates a device's sign-in time only every few days.$note" $findings)
+        }
+    }
+    [pscustomobject]@{
+        Id = 'DEV-02'; Area = 'Devices'; Severity = 'Medium'
+        Title = 'MFA to join or register a device'
+        Needs = @('DeviceRegistrationPolicy')
+        Test = {
+            param($Context)
+            $p = Get-TenantPolicy $Context 'DeviceRegistrationPolicy'
+            $quota = Get-Value $p 'userDeviceQuota'
+            $limit = if ($null -ne $quota) { " Each user can have up to $quota device(s)." } else { '' }
+            if ("$(Get-Value $p 'multiFactorAuthConfiguration')" -eq 'required') {
+                return (New-Outcome Pass "The device settings require MFA to join or register a device.$limit")
+            }
+            if ($Context.Status['ConditionalAccess'] -ne 'Collected') {
+                return (New-Outcome Warn "The device settings don't require MFA to join or register a device, and Conditional Access wasn't read, so a policy that does couldn't be checked.$limit" `
+                        @(New-Finding 'Device settings' 'Run the audit with Conditional Access collected, or require MFA under Devices > Device settings.'))
+            }
+            $policies = @(Get-EnabledPolicy $Context | Where-Object {
+                    @(Get-Value $_ 'conditions', 'applications', 'includeUserActions') -contains 'urn:user:registerdevice' -and
+                    @(Get-Value $_ 'conditions', 'users', 'includeUsers') -contains 'All' -and (Test-PolicyGrantsMfa $_)
+                })
+            if ($policies.Count) {
+                return (New-Outcome Pass "Conditional Access requires MFA to join or register a device: $(@($policies | ForEach-Object { Get-Value $_ 'displayName' }) -join '; ').$limit")
+            }
+            return (New-Outcome Warn "Nothing requires MFA to join or register a device, so a stolen password is enough to add an attacker's device, which can then satisfy device-based Conditional Access.$limit" `
+                    @(New-Finding 'Conditional Access' 'Add a policy: all users, user action Register or join devices, grant require MFA (Microsoft''s recommended way). Or require MFA under Devices > Device settings, but not both.'))
+        }
+    }
+    [pscustomobject]@{
+        Id = 'DEV-03'; Area = 'Devices'; Severity = 'Medium'
+        Title = 'Local administrators on Entra-joined devices'
+        Needs = @('DeviceRegistrationPolicy')
+        Test = {
+            param($Context)
+            $p = Get-TenantPolicy $Context 'DeviceRegistrationPolicy'
+            $join = "$(Get-Value $p 'azureADJoin', 'allowedToJoin', 'kind')"
+            $registering = Get-Value $p 'azureADJoin', 'localAdmins', 'registeringUsers'
+            $kind = "$(Get-Value $registering 'kind')"
+            $note = ''
+            if ($Context.Status['RoleAssignments'] -eq 'Collected') {
+                $holders = @(Get-Value $Context.Snapshot 'Datasets', 'RoleAssignments', 'Items' | Where-Object { $null -ne $_ -and "$(Get-Value $_ 'roleDefinitionId')" -eq $DeviceLocalAdminRoleId } | ForEach-Object {
+                        $id = "$(Get-Value $_ 'principalId')"
+                        $name = "$(Get-Value $_ 'principal', 'userPrincipalName')"
+                        if (-not $name) { $name = "$(Get-Value $_ 'principal', 'displayName')" }
+                        if (-not $name -and $Context.UsersById.ContainsKey($id)) { $name = "$(Get-Value $Context.UsersById[$id] 'userPrincipalName')" }
+                        if ($name) { $name } else { $id }
+                    } | Sort-Object -Unique)
+                $note = if ($holders.Count) { " $($holders.Count) principal(s) hold the Device Local Administrator role, which makes them local administrator on every joined device: $($holders -join '; ')." } else { ' No one holds the Device Local Administrator role actively.' }
+            }
+            if ((Get-Value $p 'azureADJoin', 'localAdmins', 'enableGlobalAdmins') -eq $true) { $note += ' Global Administrators are local administrators on every joined device (the default).' }
+            if ($join -eq 'none') { return (New-Outcome Pass "No one can join devices to Microsoft Entra ID.$note") }
+            if ($kind -eq 'all') {
+                return (New-Outcome Warn "Every user who joins a device becomes its local administrator, so anyone can turn off its protection or install what they like.$note" `
+                        @(New-Finding 'Device settings' 'Set Devices > Device settings > Registering user is added as local administrator to None, or to Selected, and manage local administrators with Intune or Windows LAPS.'))
+            }
+            if ($kind -eq 'selected') {
+                return (New-Outcome Pass "Only selected users become local administrator on devices they join: $(@(Get-Value $registering 'users').Count) user(s) and $(@(Get-Value $registering 'groups').Count) group(s).$note")
+            }
+            if ($kind -eq 'none') { return (New-Outcome Pass "Users who join a device don't become its local administrator.$note") }
+            return (New-Outcome Warn "Who becomes local administrator on a joined device couldn't be read (setting '$kind').$note" @(New-Finding 'Device settings' 'Check Devices > Device settings > Registering user is added as local administrator.'))
+        }
+    }
+    [pscustomobject]@{
+        Id = 'DEV-04'; Area = 'Devices'; Severity = 'Medium'
+        Title = 'Windows LAPS'
+        Needs = @('DeviceRegistrationPolicy')
+        Test = {
+            param($Context)
+            $p = Get-TenantPolicy $Context 'DeviceRegistrationPolicy'
+            if ((Get-Value $p 'localAdminPassword', 'isEnabled') -eq $true) { return (New-Outcome Pass 'Windows LAPS is on: joined devices can back up a rotating local administrator password to Entra ID.') }
+            return (New-Outcome Warn 'Windows LAPS is off, so local administrator passwords on joined devices are not rotated or backed up to Entra ID. A shared local password lets one compromised device unlock the rest.' `
+                    @(New-Finding 'Device settings' 'Turn on Devices > Device settings > Enable Microsoft Entra Local Administrator Password Solution (LAPS), then set a LAPS policy for the devices in Intune.'))
+        }
+    }
+    [pscustomobject]@{
+        Id = 'DEV-05'; Area = 'Devices'; Severity = 'Low'
+        Title = 'Users can read BitLocker keys of their devices'
+        Needs = @('AuthorizationPolicy')
+        Test = {
+            param($Context)
+            $p = Get-TenantPolicy $Context 'AuthorizationPolicy'
+            $value = Get-Value $p 'defaultUserRolePermissions', 'allowedToReadBitlockerKeysForOwnedDevice'
+            if ($null -eq $value) { return (New-Outcome Skipped 'The snapshot has no BitLocker key setting; snapshots from before v1.4.0 lack it.') }
+            if ($value -eq $true) {
+                return (New-Outcome Warn 'Users can read the BitLocker recovery keys of the devices they own, so someone who gets a user''s password can unlock that user''s stolen laptop.' `
+                        @(New-Finding 'Device settings' 'Set Devices > Device settings > Restrict users from recovering the BitLocker key(s) for their owned devices to Yes, and recover keys through the help desk.'))
+            }
+            return (New-Outcome Pass 'Users cannot read the BitLocker recovery keys of their own devices; an admin recovers them.')
         }
     }
 )

@@ -94,7 +94,17 @@ BeforeAll {
                 allowedToUseSSPR = $true; allowEmailVerifiedUsersToJoinOrganization = $false; allowUserConsentForRiskyApps = $null; blockMsolPowerShell = $false
                 guestUserRoleId = '10dae51f-b6af-4016-8d66-8c2a99b929b3'
                 defaultUserRolePermissions = [pscustomobject]@{ allowedToCreateApps = $true; allowedToCreateSecurityGroups = $true; allowedToCreateTenants = $false
-                    allowedToReadOtherUsers = $true; permissionGrantPoliciesAssigned = @('ManagePermissionGrantsForSelf.microsoft-user-default-legacy') } }
+                    allowedToReadOtherUsers = $true; allowedToReadBitlockerKeysForOwnedDevice = $true; permissionGrantPoliciesAssigned = @('ManagePermissionGrantsForSelf.microsoft-user-default-legacy') } }
+            '/v1.0/policies/deviceRegistrationPolicy' = [pscustomobject]@{ id = 'deviceRegistrationPolicy'; displayName = 'Device Registration Policy'; description = 'Tenant-wide policy'
+                userDeviceQuota = 50; multiFactorAuthConfiguration = 'notRequired'
+                azureADRegistration = [pscustomobject]@{ isAdminConfigurable = $false; allowedToRegister = [pscustomobject]@{ '@odata.type' = '#microsoft.graph.allDeviceRegistrationMembership' } }
+                azureADJoin = [pscustomobject]@{ isAdminConfigurable = $true
+                    allowedToJoin = [pscustomobject]@{ '@odata.type' = '#microsoft.graph.enumeratedDeviceRegistrationMembership'; users = @('u1'); groups = @('g1', 'g2') }
+                    localAdmins = [pscustomobject]@{ enableGlobalAdmins = $true; registeringUsers = [pscustomobject]@{ '@odata.type' = '#microsoft.graph.noDeviceRegistrationMembership' } } }
+                localAdminPassword = [pscustomobject]@{ isEnabled = $true } }
+            '/v1.0/devices?$select=id,displayName,accountEnabled,approximateLastSignInDateTime,registrationDateTime,trustType,operatingSystem,isManaged,isCompliant&$top=999' = ConvertTo-Page @(
+                [pscustomobject]@{ id = 'd1'; displayName = 'WM-LT-001'; accountEnabled = $true; approximateLastSignInDateTime = '2026-10-28T09:00:00Z'; registrationDateTime = '2025-03-02T10:00:00Z'
+                    trustType = 'AzureAd'; operatingSystem = 'Windows'; isManaged = $true; isCompliant = $true })
             '/v1.0/policies/authenticationMethodsPolicy' = [pscustomobject]@{ id = 'authenticationMethodsPolicy'; policyVersion = '1.5'; policyMigrationState = 'migrationComplete'
                 registrationEnforcement = [pscustomobject]@{ authenticationMethodsRegistrationCampaign = [pscustomobject]@{ state = 'disabled' } }
                 authenticationMethodConfigurations = @(
@@ -229,6 +239,27 @@ Describe 'Get-TenantSnapshot' {
         $s = Get-Collected
         $s.Datasets.AuthStrengths.Status | Should -Be 'Denied'
         $s.Datasets.ConditionalAccess.Status | Should -Be 'Collected'
+    }
+
+    It 'keeps the device registration settings as all, none or selected, with the selected users and groups' {
+        $s = Get-Collected
+        $p = @($s.Datasets.DeviceRegistrationPolicy.Items)
+        $p.Count | Should -Be 1
+        @($p[0].PSObject.Properties.Name) | Should -Be @('userDeviceQuota', 'multiFactorAuthConfiguration', 'azureADRegistration', 'azureADJoin', 'localAdminPassword')
+        $p[0].azureADRegistration.allowedToRegister.kind | Should -Be 'all'
+        $p[0].azureADJoin.allowedToJoin.kind | Should -Be 'selected'
+        @($p[0].azureADJoin.allowedToJoin.groups) | Should -Be @('g1', 'g2')
+        $p[0].azureADJoin.localAdmins.registeringUsers.kind | Should -Be 'none'
+        $p[0].localAdminPassword.isEnabled | Should -BeTrue
+        $s.Datasets.AuthorizationPolicy.Items[0].defaultUserRolePermissions.allowedToReadBitlockerKeysForOwnedDevice | Should -BeTrue
+        @($s.Datasets.Devices.Items | ForEach-Object displayName) | Should -Be @('WM-LT-001')
+    }
+
+    It 'marks the device registration settings Denied for an app without Policy.Read.DeviceConfiguration, and still reads the devices' {
+        $Fail['/v1.0/policies/deviceRegistrationPolicy'] = $Denied
+        $s = Get-Collected
+        $s.Datasets.DeviceRegistrationPolicy.Status | Should -Be 'Denied'
+        $s.Datasets.Devices.Status | Should -Be 'Collected'
     }
 
     It 'marks the subscriptions Denied when Organization.Read.All was not granted, and carries on' {
