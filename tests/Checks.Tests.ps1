@@ -75,6 +75,7 @@ Describe 'The Westmark fixture as it is' {
             'CA-01' = 'Fail'; 'CA-02' = 'Pass'; 'CA-03' = 'Fail'; 'CA-04' = 'Warn'; 'CA-05' = 'Warn'
             'CA-06' = 'Fail'; 'CA-07' = 'Warn'; 'CA-08' = 'Warn'; 'CA-09' = 'Warn'; 'CA-10' = 'Warn'; 'CA-11' = 'Warn'
             'TEN-01' = 'Fail'; 'TEN-02' = 'Warn'; 'TEN-03' = 'Warn'; 'TEN-04' = 'Warn'; 'TEN-05' = 'Pass'; 'TEN-06' = 'Warn'; 'TEN-07' = 'Warn'
+            'DEV-01' = 'Warn'; 'DEV-02' = 'Warn'; 'DEV-03' = 'Warn'; 'DEV-04' = 'Warn'; 'DEV-05' = 'Warn'
         }
         @($expected.Keys | Sort-Object) | Should -Be @($AuditChecks | ForEach-Object Id | Sort-Object)
         foreach ($id in $expected.Keys) { $Fixture[$id].Status | Should -Be $expected[$id] -Because $id }
@@ -1748,6 +1749,122 @@ Describe 'Tenant settings' {
         $r = (Get-Result $s)['TEN-07']
         $r.Status | Should -Be 'Skipped'
         $r.Summary | Should -Match 'The snapshot has schema 6, from before Subscriptions was collected'
+    }
+}
+
+Describe 'Devices' {
+    It 'DEV-01 warns for enabled devices with no recent sign-in, and passes when none are stale' {
+        $s = Get-Fixture
+        $r = (Get-Result $s)['DEV-01']
+        $r.Status | Should -Be 'Warn'
+        # The disabled device and the phone registered last month are left out.
+        Get-Subject $r | Should -Be @('WM-DT-201', 'WM-LT-014')
+        $r.Summary | Should -Match "^2 enabled device\(s\) haven't signed in for 90 days\."
+        $r.Summary | Should -Match '1 of them are hybrid joined'
+        @($r.Findings | Where-Object Subject -eq 'WM-LT-014').Detail | Should -Be 'Last sign-in 2026-06-10 (Windows, Microsoft Entra joined).'
+        foreach ($name in 'WM-LT-014', 'WM-DT-201') { (Get-FixtureItem $s 'Devices' 'displayName' $name).approximateLastSignInDateTime = '2026-10-30T08:00:00Z' }
+        $r = (Get-Result $s)['DEV-01']
+        $r.Status | Should -Be 'Pass'
+        $r.Summary | Should -Be 'Every enabled device (4) has signed in within the last 90 days, or was registered since.'
+    }
+
+    It 'DEV-01 says when the tenant has no enabled devices, rather than calling them all fresh' {
+        $s = Get-Fixture
+        $s.Datasets.Devices.Items = @()
+        $r = (Get-Result $s)['DEV-01']
+        $r.Status | Should -Be 'Pass'
+        $r.Summary | Should -Be 'No enabled devices are registered in the tenant, so none can be stale.'
+        $s = Get-Fixture
+        $s.Datasets.Devices.Items = @(Get-FixtureItem $s 'Devices' 'displayName' 'WM-LT-099')
+        (Get-Result $s)['DEV-01'].Summary | Should -Match '^No enabled devices'
+    }
+
+    It 'DEV-01 counts a device that never signed in from when it was registered' {
+        $s = Get-Fixture
+        (Get-FixtureItem $s 'Devices' 'displayName' 'WM-PH-017').registrationDateTime = '2026-05-20T12:00:00Z'
+        $r = (Get-Result $s)['DEV-01']
+        @($r.Findings | Where-Object Subject -eq 'WM-PH-017').Detail | Should -Be 'No sign-in recorded; registered 2026-05-20 (iOS, Microsoft Entra registered).'
+    }
+
+    It 'DEV-02 warns when nothing requires MFA to join, and passes with the device setting or a Conditional Access policy' {
+        $s = Get-Fixture
+        $r = (Get-Result $s)['DEV-02']
+        $r.Status | Should -Be 'Warn'
+        $r.Summary | Should -Match 'Each user can have up to 50 device\(s\)\.$'
+        Get-Subject $r | Should -Be @('Conditional Access')
+        $p = Get-FixtureItem $s 'ConditionalAccess' 'displayName' 'Require MFA for admins'
+        $p.conditions.applications.includeApplications = @()
+        $p.conditions.applications | Add-Member -NotePropertyName includeUserActions -NotePropertyValue @('urn:user:registerdevice') -Force
+        $p.conditions.users.includeUsers = @('All')
+        $r = (Get-Result $s)['DEV-02']
+        $r.Status | Should -Be 'Pass'
+        $r.Summary | Should -Match '^Conditional Access requires MFA to join or register a device: Require MFA for admins\.'
+        $s = Get-Fixture
+        $s.Datasets.DeviceRegistrationPolicy.Items[0].multiFactorAuthConfiguration = 'required'
+        (Get-Result $s)['DEV-02'].Status | Should -Be 'Pass'
+    }
+
+    It 'DEV-02 says when Conditional Access was not read, rather than passing' {
+        $s = Get-Fixture; Set-NotCollected $s 'ConditionalAccess'
+        $r = (Get-Result $s)['DEV-02']
+        $r.Status | Should -Be 'Warn'
+        $r.Summary | Should -Match "Conditional Access wasn't read"
+    }
+
+    It 'DEV-03 warns when every joining user becomes local administrator, and passes for none or selected users' {
+        $s = Get-Fixture
+        $r = (Get-Result $s)['DEV-03']
+        $r.Status | Should -Be 'Warn'
+        $r.Summary | Should -Match 'No one holds the Device Local Administrator role actively\. Global Administrators are local administrators on every joined device \(the default\)\.$'
+        $local = $s.Datasets.DeviceRegistrationPolicy.Items[0].azureADJoin.localAdmins
+        $local.registeringUsers.kind = 'none'
+        (Get-Result $s)['DEV-03'].Status | Should -Be 'Pass'
+        $local.registeringUsers.kind = 'selected'; $local.registeringUsers.groups = @('00000000-0000-4000-8000-000000000801')
+        $r = (Get-Result $s)['DEV-03']
+        $r.Status | Should -Be 'Pass'
+        $r.Summary | Should -Match '0 user\(s\) and 1 group\(s\)'
+        $local.registeringUsers.kind = 'all'
+        $s.Datasets.DeviceRegistrationPolicy.Items[0].azureADJoin.allowedToJoin.kind = 'none'
+        (Get-Result $s)['DEV-03'].Summary | Should -Match '^No one can join devices'
+    }
+
+    It 'DEV-03 names who holds the Device Local Administrator role' {
+        $s = Get-Fixture
+        $id = Get-UserId $s 'sam.ortiz@westmark.example'
+        $s.Datasets.RoleAssignments.Items += [pscustomobject]@{ id = 'dla-1'; roleDefinitionId = '9f06204d-73c1-4d4c-880a-6edb90606fd8'; principalId = $id; directoryScopeId = '/' }
+        (Get-Result $s)['DEV-03'].Summary | Should -Match '1 principal\(s\) hold the Device Local Administrator role, which makes them local administrator on every joined device: sam.ortiz@westmark\.example\.'
+    }
+
+    It 'DEV-04 warns when Windows LAPS is off, and passes when it is on' {
+        $s = Get-Fixture
+        (Get-Result $s)['DEV-04'].Status | Should -Be 'Warn'
+        $s.Datasets.DeviceRegistrationPolicy.Items[0].localAdminPassword.isEnabled = $true
+        (Get-Result $s)['DEV-04'].Status | Should -Be 'Pass'
+    }
+
+    It 'DEV-05 warns when users can read their BitLocker keys, passes when they cannot, and is skipped when the setting is missing' {
+        $s = Get-Fixture
+        (Get-Result $s)['DEV-05'].Status | Should -Be 'Warn'
+        $perm = $s.Datasets.AuthorizationPolicy.Items[0].defaultUserRolePermissions
+        $perm.allowedToReadBitlockerKeysForOwnedDevice = $false
+        (Get-Result $s)['DEV-05'].Status | Should -Be 'Pass'
+        $perm.PSObject.Properties.Remove('allowedToReadBitlockerKeysForOwnedDevice')
+        $r = (Get-Result $s)['DEV-05']
+        $r.Status | Should -Be 'Skipped'
+        $r.Summary | Should -Match 'before v1\.4\.0'
+    }
+
+    It 'DEV-01 to DEV-04 are skipped when the devices or their settings were not collected, and on a snapshot from before schema 10' {
+        $s = Get-Fixture; Set-NotCollected $s 'Devices' 'Denied'; Set-NotCollected $s 'DeviceRegistrationPolicy' 'Denied'
+        $r = Get-Result $s
+        foreach ($id in 'DEV-01', 'DEV-02', 'DEV-03', 'DEV-04') { $r[$id].Status | Should -Be 'Skipped' -Because $id }
+        $s = Get-Fixture; $s.SchemaVersion = 9
+        $s.Datasets.PSObject.Properties.Remove('Devices'); $s.Datasets.PSObject.Properties.Remove('DeviceRegistrationPolicy')
+        $r = Get-Result $s
+        foreach ($id in 'DEV-01', 'DEV-02', 'DEV-03', 'DEV-04') {
+            $r[$id].Status | Should -Be 'Skipped' -Because $id
+            $r[$id].Summary | Should -Match 'The snapshot has schema 9, from before' -Because $id
+        }
     }
 }
 

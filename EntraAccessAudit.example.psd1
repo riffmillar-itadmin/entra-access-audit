@@ -9,8 +9,9 @@
 
 @{
     # Days without a sign-in before an enabled account counts as stale
-    # (STALE-01 to STALE-03), and before a guest invitation that was never
-    # accepted is reported (STALE-04).
+    # (STALE-01 to STALE-03), before a guest invitation that was never
+    # accepted is reported (STALE-04), and before an enabled device counts as
+    # stale (DEV-01).
     StaleDays             = 90
 
     # Days ahead to warn about app secrets and certificates expiring (APP-02).

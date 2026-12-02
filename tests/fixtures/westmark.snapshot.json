@@ -1,5 +1,5 @@
 {
-  "SchemaVersion": 9,
+  "SchemaVersion": 10,
   "ToolVersion": "0.7.0",
   "CollectedAt": "2026-11-01T12:00:00Z",
   "TenantId": "00000000-0000-4000-8000-000000000999",
@@ -1321,6 +1321,7 @@
           "defaultUserRolePermissions": {
             "allowedToCreateApps": true,
             "allowedToCreateTenants": false,
+            "allowedToReadBitlockerKeysForOwnedDevice": true,
             "permissionGrantPoliciesAssigned": [
               "ManagePermissionGrantsForSelf.microsoft-user-default-legacy",
               "ManageChatResourceSpecificConsent"
@@ -1435,6 +1436,102 @@
           "servicePlans": [
             "BI_AZURE_P2"
           ]
+        }
+      ]
+    },
+    "DeviceRegistrationPolicy": {
+      "Status": "Collected",
+      "Reason": "",
+      "Items": [
+        {
+          "userDeviceQuota": 50,
+          "multiFactorAuthConfiguration": "notRequired",
+          "azureADRegistration": {
+            "allowedToRegister": {
+              "kind": "all",
+              "users": [],
+              "groups": []
+            }
+          },
+          "azureADJoin": {
+            "allowedToJoin": {
+              "kind": "all",
+              "users": [],
+              "groups": []
+            },
+            "localAdmins": {
+              "enableGlobalAdmins": true,
+              "registeringUsers": {
+                "kind": "all",
+                "users": [],
+                "groups": []
+              }
+            }
+          },
+          "localAdminPassword": {
+            "isEnabled": false
+          }
+        }
+      ]
+    },
+    "Devices": {
+      "Status": "Collected",
+      "Reason": "",
+      "Items": [
+        {
+          "id": "00000000-0000-4000-8000-000000000701",
+          "displayName": "WM-LT-001",
+          "accountEnabled": true,
+          "approximateLastSignInDateTime": "2026-10-28T09:00:00Z",
+          "registrationDateTime": "2025-03-02T10:00:00Z",
+          "trustType": "AzureAd",
+          "operatingSystem": "Windows",
+          "isManaged": true,
+          "isCompliant": null
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000702",
+          "displayName": "WM-LT-014",
+          "accountEnabled": true,
+          "approximateLastSignInDateTime": "2026-06-10T08:00:00Z",
+          "registrationDateTime": "2025-03-02T10:05:00Z",
+          "trustType": "AzureAd",
+          "operatingSystem": "Windows",
+          "isManaged": true,
+          "isCompliant": null
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000703",
+          "displayName": "WM-DT-201",
+          "accountEnabled": true,
+          "approximateLastSignInDateTime": "2026-05-01T07:30:00Z",
+          "registrationDateTime": "2024-11-15T16:00:00Z",
+          "trustType": "ServerAd",
+          "operatingSystem": "Windows",
+          "isManaged": true,
+          "isCompliant": null
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000704",
+          "displayName": "WM-PH-017",
+          "accountEnabled": true,
+          "approximateLastSignInDateTime": null,
+          "registrationDateTime": "2026-10-20T12:00:00Z",
+          "trustType": "Workplace",
+          "operatingSystem": "iOS",
+          "isManaged": false,
+          "isCompliant": null
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000705",
+          "displayName": "WM-LT-099",
+          "accountEnabled": false,
+          "approximateLastSignInDateTime": "2026-01-05T08:00:00Z",
+          "registrationDateTime": "2024-06-01T08:00:00Z",
+          "trustType": "AzureAd",
+          "operatingSystem": "Windows",
+          "isManaged": true,
+          "isCompliant": null
         }
       ]
     },
