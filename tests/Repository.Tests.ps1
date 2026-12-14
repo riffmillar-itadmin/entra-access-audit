@@ -83,11 +83,17 @@ Describe 'Versions' {
 Describe 'Files' {
     It 'keeps every script and data file in ASCII, so 5.1 reads them the same way' {
         # Filtered by extension: Windows PowerShell 5.1 ignores -Include with -LiteralPath.
-        $files = @(Get-ChildItem -LiteralPath $Root -Recurse -File | Where-Object {
+        # out\ is the module Build-Module.ps1 writes for the Gallery: ignored by
+        # git and never committed, and its manifest is written by
+        # New-ModuleManifest, so it isn't held to this rule (regression: a
+        # leftover Gallery build failed this test on the PC, not in CI).
+        $built = (Join-Path $Root 'out') + [IO.Path]::DirectorySeparatorChar
+        $isSource = { -not $_.FullName.StartsWith($built, [StringComparison]::OrdinalIgnoreCase) }
+        $files = @(Get-ChildItem -LiteralPath $Root -Recurse -File | Where-Object $isSource | Where-Object {
                 $_.Extension -in '.ps1', '.psd1', '.json', '.bicep', '.bicepparam', '.kql' -and $_.FullName -notmatch '[\\/]\.git[\\/]' })
         # Every script, data file and fixture, so a broken filter can't pass vacuously.
         $expected = 0
-        foreach ($filter in '*.ps1', '*.psd1', '*.json', '*.bicep', '*.bicepparam', '*.kql') { $expected += @(Get-ChildItem -LiteralPath $Root -Recurse -File -Filter $filter).Count }
+        foreach ($filter in '*.ps1', '*.psd1', '*.json', '*.bicep', '*.bicepparam', '*.kql') { $expected += @(Get-ChildItem -LiteralPath $Root -Recurse -File -Filter $filter | Where-Object $isSource).Count }
         $files.Count | Should -Be $expected
         $files.Count | Should -BeGreaterThan 10
         foreach ($f in $files) {
