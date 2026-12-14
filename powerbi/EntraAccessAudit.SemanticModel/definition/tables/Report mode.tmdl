@@ -1,0 +1,17 @@
+/// Light or Dark: which column of Status [Status colour] reads. Change it to "Dark"
+/// when the report uses audit-report-dark.json, so the status colours match the theme.
+table 'Report mode'
+	lineageTag: 0488a2a8-3f80-5b1d-a4ea-56e6efc1692b
+
+	column Mode
+		dataType: string
+		lineageTag: 4691c2e9-d28b-56cb-8011-196ebd592414
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Mode]
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'Report mode' = calculated
+		mode: import
+		source = DATATABLE("Mode", STRING, { { "Light" } })

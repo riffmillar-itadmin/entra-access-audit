@@ -3,9 +3,9 @@
   "name": "FindingsDatasets",
   "position": {
     "x": 16,
-    "y": 536,
-    "width": 1248,
-    "height": 168,
+    "y": 472,
+    "width": 400,
+    "height": 232,
     "z": 18000,
     "tabOrder": 18000
   },
@@ -147,6 +147,19 @@
               "expr": {
                 "Literal": {
                   "Value": "'Data not collected: the checks that need it are Skipped'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "general": [
+        {
+          "properties": {
+            "altText": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Table of the data each latest run could not collect, and why.'"
                 }
               }
             }

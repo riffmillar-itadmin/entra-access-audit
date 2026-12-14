@@ -10,3 +10,6 @@ relationship c484cfd2-d65a-53fa-b07a-92d5c9905a9b
 	fromColumn: Datasets.RunKey
 	toColumn: Runs.RunKey
 
+relationship d1cca5d0-daf1-5d4c-9448-9e65ff1bcb0a
+	fromColumn: Results.Status
+	toColumn: Status.Status

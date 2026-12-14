@@ -1,0 +1,77 @@
+/// One row per result status: its order, glyph and colours. The theme can't colour a
+/// category by its value, so visuals read [Status colour]. Shared with the other audit tools.
+table Status
+	lineageTag: ed94c1cb-ea37-5356-a2a5-e9764fe112bd
+
+	column Status
+		dataType: string
+		lineageTag: 624353f9-f05b-5899-90c3-2062c688b362
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Status]
+		sortByColumn: Sort
+
+		annotation SummarizationSetBy = Automatic
+
+	column Sort
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: b9eafcdd-71bb-5266-8fb2-d2012293630e
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Sort]
+
+		annotation SummarizationSetBy = Automatic
+
+	column Light
+		dataType: string
+		isHidden
+		lineageTag: e8588947-4ca9-5d47-8a5d-21e05319081f
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Light]
+
+		annotation SummarizationSetBy = Automatic
+
+	column Dark
+		dataType: string
+		isHidden
+		lineageTag: bc3cc0b2-94f4-5bb0-b88e-13f16a311ad2
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Dark]
+
+		annotation SummarizationSetBy = Automatic
+
+	/// A shape for each status, so colour is never the only cue.
+	column Glyph = SWITCH('Status'[Status], "Fail", UNICHAR(10005), "Warn", UNICHAR(9650), "Error", UNICHAR(33), "Pass", UNICHAR(10003), "Skipped", UNICHAR(9675))
+		dataType: string
+		isHidden
+		lineageTag: 86372bec-4852-5055-a401-6549ff4ca30a
+		summarizeBy: none
+
+		annotation SummarizationSetBy = Automatic
+
+	/// The glyph and the status name, for slicers, tiles and tables.
+	column Label = 'Status'[Glyph] & " " & IF('Status'[Status] = "NotApplicable", "N/A", 'Status'[Status])
+		dataType: string
+		lineageTag: 9f89bf0f-7591-5bce-a4b2-2c2fc3836dfa
+		summarizeBy: none
+		sortByColumn: Sort
+
+		annotation SummarizationSetBy = Automatic
+
+	partition Status = calculated
+		mode: import
+		source =
+				DATATABLE(
+					"Status", STRING, "Sort", INTEGER, "Light", STRING, "Dark", STRING,
+					{
+						{ "Fail", 1, "#cf222e", "#ff7b72" },
+						{ "Warn", 2, "#8a5c00", "#f0b13c" },
+						{ "Error", 3, "#8250df", "#c3a3ff" },
+						{ "Pass", 4, "#1a7f37", "#5cd08a" },
+						{ "Skipped", 5, "#575e69", "#a3a8b0" }
+					}
+				)

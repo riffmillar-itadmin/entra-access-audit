@@ -5,65 +5,16 @@
   "displayOption": "FitToPage",
   "height": 720,
   "width": 1280,
-  "filterConfig": {
-    "filters": [
-      {
-        "name": "OverviewLatest",
-        "field": {
-          "Column": {
-            "Expression": {
-              "SourceRef": {
-                "Entity": "Runs"
-              }
-            },
-            "Property": "IsLatest"
-          }
-        },
-        "type": "Categorical",
-        "filter": {
-          "Version": 2,
-          "From": [
-            {
-              "Name": "f",
-              "Entity": "Runs",
-              "Type": 0
-            }
-          ],
-          "Where": [
-            {
-              "Condition": {
-                "In": {
-                  "Expressions": [
-                    {
-                      "Column": {
-                        "Expression": {
-                          "SourceRef": {
-                            "Source": "f"
-                          }
-                        },
-                        "Property": "IsLatest"
-                      }
-                    }
-                  ],
-                  "Values": [
-                    [
-                      {
-                        "Literal": {
-                          "Value": "true"
-                        }
-                      }
-                    ]
-                  ]
-                }
-              }
-            }
-          ]
-        },
-        "howCreated": "User",
-        "displayName": "Latest run only",
-        "isHiddenInViewMode": true,
-        "isLockedInViewMode": true
-      }
-    ]
-  }
+  "visualInteractions": [
+    {
+      "source": "OverviewStatusTiles",
+      "target": "OverviewPassRate",
+      "type": "NoFilter"
+    },
+    {
+      "source": "OverviewStatusSlicer",
+      "target": "OverviewPassRate",
+      "type": "NoFilter"
+    }
+  ]
 }

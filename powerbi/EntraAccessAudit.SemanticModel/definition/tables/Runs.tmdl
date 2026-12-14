@@ -152,6 +152,18 @@ table Runs
 
 		annotation SummarizationSetBy = User
 
+	/// The day of the collection time (UTC), for the date slicer and the pass-rate trend.
+	column RunDate
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		lineageTag: 0c0e6145-3010-5492-9a85-79b5c56e64c6
+		summarizeBy: none
+		sourceColumn: RunDate
+
+		annotation SummarizationSetBy = User
+
+		annotation UnderlyingDateTimeDataType = Date
+
 	partition Runs = m
 		mode: import
 		source =
@@ -187,7 +199,8 @@ table Runs
 				        if [Error] > 0 then "Errors" else null,
 				        if [NotCollected] > 0 then Text.From([NotCollected]) & " dataset(s) not collected" else null}), ", "), type text),
 				    Kept = Table.RemoveColumns(Flags, {"LatestUtc"}),
-				    Typed = Table.TransformColumnTypes(Kept, {
+				    Dated = Table.AddColumn(Kept, "RunDate", each Date.From([CollectedUtc]), type date),
+				    Typed = Table.TransformColumnTypes(Dated, {
 				        {"RunKey", type text}, {"TenantId", type text}, {"CollectedUtc", type datetime}, {"ToolVersion", type text},
 				        {"Checks", Int64.Type}, {"Fail", Int64.Type}, {"Warn", Int64.Type}, {"Pass", Int64.Type}, {"Skipped", Int64.Type},
 				        {"Error", Int64.Type}, {"NotCollected", Int64.Type}, {"ReportFile", type text}})
