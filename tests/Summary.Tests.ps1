@@ -32,8 +32,10 @@ Describe 'Write-TestSummary' {
         $lines[5] | Should -Be 'Target:  the example'
         $lines[6] | Should -Match '^Run:     \d{4}-\d{2}-\d{2} \d{2}:\d{2}$'
         $lines[7] | Should -Be "PS:      $($PSVersionTable.PSEdition) $($PSVersionTable.PSVersion)"
-        $lines[-2] | Should -Be '##  RESULT: PASS WITH SKIPS  (Pass 3  Fail 0  Skip 1)'
-        $lines[-1] | Should -Be $lines[2]
+        $lines[-3] | Should -Be '##  RESULT: PASS WITH SKIPS  (Pass 3  Fail 0  Skip 1)'
+        $lines[-2] | Should -Be $lines[2]
+        # A blank line after the closing bar, so the prompt doesn't run into it.
+        $lines[-1] | Should -Be ''
     }
 
     It 'leaves out a column that is empty in every row, and keeps it when a row has a value' {
@@ -50,5 +52,18 @@ Describe 'Write-TestSummary' {
         $lines = Get-SummaryLine -Rows @() -Fail 1
         $lines[8] | Should -Be ''
         $lines[9] | Should -Match '^#{60,}$'
+    }
+}
+
+Describe 'Spacing between summaries' {
+    It '<Name> prints no blank line before the first edition, since a summary before it already ends with one' -ForEach @(
+        @{ Name = 'Test-EntraAccessAudit.ps1' }
+        @{ Name = 'Test-EntraAccessAuditLint.ps1' }
+    ) {
+        # Regression: run after the test script, the lint script's "`n====" header
+        # left two blank lines after the RESULT bar where a lone run left one.
+        $text = [IO.File]::ReadAllText((Join-Path $Root $Name))
+        $text | Should -Not -Match '"`n==== \$exe'
+        $text | Should -Match ([regex]::Escape("if (`$exe -eq 'pwsh') { Write-Host '' }"))
     }
 }

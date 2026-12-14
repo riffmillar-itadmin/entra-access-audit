@@ -218,6 +218,11 @@
                        on joined devices, DEV-04 Windows LAPS, DEV-05 users
                        reading their BitLocker keys. New scope
                        Device.Read.All. Snapshot schema 10.
+    1.4.1  2026-12-14  Report tiles are filters: choose a result tile to show
+                       only those checks, and the first tile shows all again
+                       (it reads Show all while a filter is on). No script:
+                       hidden radio buttons and CSS :has(). Test summaries
+                       end with a blank line; the ASCII test skips out\.
 #>
 
 [CmdletBinding()]
@@ -234,7 +239,7 @@ param(
 
 Set-StrictMode -Version Latest
 
-$EntraAccessAuditVersion = '1.4.0'
+$EntraAccessAuditVersion = '1.4.1'
 $SnapshotSchemaVersion = 10
 
 # The delegated scopes the collector asks for. All read-only.
@@ -3218,10 +3223,58 @@ function ConvertTo-AuditCsvRow {
     }
 }
 
+function ConvertTo-FilterTile {
+    # Breakdown tiles that filter the report, with no script. Each tile is the
+    # label of a hidden radio button; CSS :has() hides rows whose data-<Group>
+    # is another value, and any .fg-<Group> block left with no matching row.
+    # The first tile resets the filter and says which state the page is in:
+    # "All" while nothing is filtered, "Show all" once a tile is chosen.
+    # A tile with a count of 0 has nothing to show, so it isn't clickable.
+    # Browsers without :has() show every row, as before.
+    param(
+        [Parameter(Mandatory)][string]$Group,
+        [Parameter(Mandatory)][Collections.IDictionary]$Counts,
+        [Parameter(Mandatory)][string]$AllLabel,
+        [string]$Suffix = ''
+    )
+    $total = 0
+    foreach ($k in $Counts.Keys) { $total += [int]$Counts[$k] }
+    $html = [Text.StringBuilder]::new()
+    $css = [Text.StringBuilder]::new()
+    $on = "main:has(.fr-$Group`:not(#$Group-all):checked)"
+    [void]$css.Append(".reset-$Group .rx{display:none}$on .reset-$Group .ra{display:none}$on .reset-$Group .rx{display:inline}")
+    [void]$css.Append("$on .reset-$Group{border-color:var(--fg);border-style:dashed}main:has(#$Group-all:checked) .reset-$Group{box-shadow:inset 0 0 0 1px var(--line)}")
+    [void]$css.Append("main:has(#$Group-all:focus-visible) .reset-$Group{outline:2px solid var(--fg);outline-offset:2px}")
+    [void]$html.Append("<input type=""radio"" class=""fr fr-$Group"" name=""$Group"" id=""$Group-all"" checked aria-label=""$AllLabel"">")
+    foreach ($k in $Counts.Keys) {
+        if ([int]$Counts[$k] -gt 0) {
+            [void]$html.Append("<input type=""radio"" class=""fr fr-$Group"" name=""$Group"" id=""$Group-$k"" aria-label=""$k$Suffix only"">")
+            [void]$css.Append("main:has(#$Group-$k`:checked) [data-$Group]:not([data-$Group=""$k""]){display:none}")
+            [void]$css.Append("main:has(#$Group-$k`:checked) .fg-$Group`:not(:has([data-$Group=""$k""])){display:none}")
+            [void]$css.Append("main:has(#$Group-$k`:checked) label[for=""$Group-$k""]{border-color:var(--fg);box-shadow:inset 0 0 0 1px var(--fg)}")
+            [void]$css.Append("main:has(#$Group-$k`:focus-visible) label[for=""$Group-$k""]{outline:2px solid var(--fg);outline-offset:2px}")
+        }
+    }
+    [void]$html.Append('<div class="tiles">')
+    [void]$html.Append("<label class=""tile reset reset-$Group"" for=""$Group-all"" title=""Show every row""><b>$total</b><span class=""ra"">$AllLabel</span><span class=""rx"">Show all</span></label>")
+    foreach ($k in $Counts.Keys) {
+        $n = [int]$Counts[$k]
+        if ($n -gt 0) {
+            [void]$html.Append("<label class=""tile"" for=""$Group-$k"" title=""Show only $k$Suffix""><b class=""$k"">$n</b>$k$Suffix</label>")
+        } else {
+            [void]$html.Append("<div class=""tile zero""><b class=""$k"">$n</b>$k$Suffix</div>")
+        }
+    }
+    [void]$html.Append('</div>')
+    return [pscustomobject]@{ Html = $html.ToString(); Css = $css.ToString() }
+}
+
 function ConvertTo-AuditHtml {
-    # A self-contained page: no scripts, no external files.
+    # A self-contained page: no scripts, no external files. The result tiles
+    # filter the check tables (ConvertTo-FilterTile).
     param($Results, $Snapshot, $AuditProfile)
     $counts = Get-StatusCount $Results
+    $tiles = ConvertTo-FilterTile -Group 'st' -Counts $counts -AllLabel 'All checks'
     $collected = Format-AuditDate (Get-Value $Snapshot 'CollectedAt')
     $sb = [Text.StringBuilder]::new()
     [void]$sb.AppendLine('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">')
@@ -3231,25 +3284,25 @@ function ConvertTo-AuditHtml {
     [void]$sb.AppendLine('body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg);margin:0;padding:24px 16px;line-height:1.45}main{max-width:1100px;margin:0 auto}')
     [void]$sb.AppendLine('h1{font-size:1.5rem;margin:0 0 4px}h2{font-size:1.15rem;margin:28px 0 8px}.muted{color:var(--muted)}')
     [void]$sb.AppendLine('.tiles{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.tile{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 14px;min-width:80px}.tile b{display:block;font-size:1.4rem}')
+    [void]$sb.AppendLine('.fr{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}label.tile{cursor:pointer;user-select:none}label.tile:hover{border-color:var(--muted)}.tile.zero{opacity:.55}.tile .rx{font-weight:600}')
+    [void]$sb.AppendLine($tiles.Css)
     [void]$sb.AppendLine('table{border-collapse:collapse;width:100%;font-size:.92rem}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600}')
     [void]$sb.AppendLine('.s{font-weight:600}.Fail{color:var(--fail)}.Warn{color:var(--warn)}.Pass{color:var(--pass)}.Skipped{color:var(--skip)}.Error{color:var(--error)}')
     [void]$sb.AppendLine('details{margin-top:4px}summary{cursor:pointer;color:var(--muted)}ul{margin:4px 0 0;padding-left:18px}.wrap{overflow-x:auto}')
     [void]$sb.AppendLine('</style></head><body><main>')
     [void]$sb.AppendLine('<h1>Entra ID access audit</h1>')
     [void]$sb.AppendLine("<div class=""muted"">Collected $collected (UTC) &middot; Entra access audit $(ConvertTo-HtmlText (Get-Value $Snapshot 'ToolVersion')) &middot; read-only</div>")
-    [void]$sb.AppendLine('<div class="tiles">')
-    foreach ($k in $counts.Keys) { [void]$sb.AppendLine("<div class=""tile""><b class=""$k"">$($counts[$k])</b>$k</div>") }
-    [void]$sb.AppendLine('</div>')
-    [void]$sb.AppendLine('<p class="muted">Evidence for a review, not a verdict. Skipped means the data a check needs wasn''t collected; the reason says why.</p>')
+    [void]$sb.AppendLine($tiles.Html)
+    [void]$sb.AppendLine('<p class="muted">Evidence for a review, not a verdict. Skipped means the data a check needs wasn''t collected; the reason says why. Choose a result tile to show only those checks.</p>')
 
     # Areas in the order the checks run, so a new area can't be left out.
     $areaOrder = @($AuditChecks | ForEach-Object Area | Select-Object -Unique)
     foreach ($area in $areaOrder) {
         $rows = @($Results | Where-Object Area -eq $area)
         if ($rows.Count -eq 0) { continue }
-        [void]$sb.AppendLine("<h2>$(ConvertTo-HtmlText $area)</h2><div class=""wrap""><table><thead><tr><th>Check</th><th>Result</th><th>Severity</th><th>What it found</th></tr></thead><tbody>")
+        [void]$sb.AppendLine("<section class=""fg-st""><h2>$(ConvertTo-HtmlText $area)</h2><div class=""wrap""><table><thead><tr><th>Check</th><th>Result</th><th>Severity</th><th>What it found</th></tr></thead><tbody>")
         foreach ($r in $rows) {
-            [void]$sb.Append("<tr><td><b>$(ConvertTo-HtmlText $r.Id)</b><br>$(ConvertTo-HtmlText $r.Title)</td><td class=""s $($r.Status)"">$($r.Status)</td><td>$(ConvertTo-HtmlText $r.Severity)</td><td>$(ConvertTo-HtmlText $r.Summary)")
+            [void]$sb.Append("<tr data-st=""$($r.Status)""><td><b>$(ConvertTo-HtmlText $r.Id)</b><br>$(ConvertTo-HtmlText $r.Title)</td><td class=""s $($r.Status)"">$($r.Status)</td><td>$(ConvertTo-HtmlText $r.Severity)</td><td>$(ConvertTo-HtmlText $r.Summary)")
             if (@($r.Findings).Count -gt 0) {
                 [void]$sb.Append("<details><summary>$(@($r.Findings).Count) item(s)</summary><ul>")
                 foreach ($f in $r.Findings) { [void]$sb.Append("<li><b>$(ConvertTo-HtmlText $f.Subject)</b>: $(ConvertTo-HtmlText $f.Detail)</li>") }
@@ -3257,7 +3310,7 @@ function ConvertTo-AuditHtml {
             }
             [void]$sb.AppendLine('</td></tr>')
         }
-        [void]$sb.AppendLine('</tbody></table></div>')
+        [void]$sb.AppendLine('</tbody></table></div></section>')
     }
 
     [void]$sb.AppendLine('<h2>Data collected</h2><div class="wrap"><table><thead><tr><th>Dataset</th><th>Status</th><th>Items</th><th>Reason</th></tr></thead><tbody>')

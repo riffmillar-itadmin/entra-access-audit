@@ -193,3 +193,51 @@ Describe 'The script, run on the Westmark fixture' {
         $LASTEXITCODE | Should -Be 2
     }
 }
+
+Describe 'HTML report filter tiles' {
+    # The result tiles filter the check tables with no script: hidden radio
+    # buttons and CSS :has(). These pin the markup the CSS depends on.
+    BeforeAll {
+        $s = Read-Snapshot -Path $FixturePath
+        $script:TileResults = @(Invoke-AuditCheck -Snapshot $s -AuditProfile $Westmark)
+        $script:TileHtml = ConvertTo-AuditHtml -Results $TileResults -Snapshot $s -AuditProfile $Westmark
+        $script:TileCounts = Get-StatusCount $TileResults
+    }
+
+    It 'makes each result tile with checks a filter, and a tile with none plain text' {
+        foreach ($k in $TileCounts.Keys) {
+            if ($TileCounts[$k] -gt 0) {
+                $TileHtml | Should -Match ([regex]::Escape("<input type=""radio"" class=""fr fr-st"" name=""st"" id=""st-$k""")) -Because $k
+                $TileHtml | Should -Match ([regex]::Escape("<label class=""tile"" for=""st-$k"" title=""Show only $k""><b class=""$k"">$($TileCounts[$k])</b>$k</label>")) -Because $k
+                $TileHtml | Should -Match ([regex]::Escape("main:has(#st-$k`:checked) [data-st]:not([data-st=""$k""]){display:none}")) -Because $k
+            } else {
+                $TileHtml | Should -Not -Match "id=""st-$k""" -Because $k
+                $TileHtml | Should -Match ([regex]::Escape("<div class=""tile zero""><b class=""$k"">0</b>$k</div>")) -Because $k
+            }
+        }
+        # The fixture has both kinds, so neither branch passes vacuously.
+        @($TileCounts.Values | Where-Object { $_ -gt 0 }).Count | Should -BeGreaterThan 0
+        @($TileCounts.Values | Where-Object { $_ -eq 0 }).Count | Should -BeGreaterThan 0
+    }
+
+    It 'opens unfiltered, with a reset tile that counts every check and reads Show all while filtered' {
+        $TileHtml | Should -Match '<input type="radio" class="fr fr-st" name="st" id="st-all" checked'
+        $TileHtml | Should -Match ('<label class="tile reset reset-st" for="st-all"[^>]*><b>{0}</b><span class="ra">All checks</span><span class="rx">Show all</span></label>' -f $TileResults.Count)
+        $TileHtml | Should -Match ([regex]::Escape('main:has(.fr-st:not(#st-all):checked) .reset-st .rx{display:inline}'))
+        $TileHtml | Should -Match ([regex]::Escape('main:has(.fr-st:not(#st-all):checked) .reset-st .ra{display:none}'))
+    }
+
+    It 'tags every check row with its result, and wraps each area so one with no match hides' {
+        ([regex]::Matches($TileHtml, '<tr data-st="')).Count | Should -Be $TileResults.Count
+        foreach ($r in $TileResults) { $TileHtml | Should -Match ('<tr data-st="{0}"><td><b>{1}</b>' -f $r.Status, [regex]::Escape($r.Id)) -Because $r.Id }
+        ([regex]::Matches($TileHtml, '<section class="fg-st">')).Count | Should -Be @($TileResults | ForEach-Object Area | Select-Object -Unique).Count
+        $TileHtml | Should -Not -Match '<script'
+    }
+
+    It 'makes no filter when every count is 0' {
+        $t = ConvertTo-FilterTile -Group 'st' -Counts ([ordered]@{ Fail = 0; Pass = 0 }) -AllLabel 'All checks'
+        $t.Html | Should -Not -Match '<label class="tile" for'
+        $t.Html | Should -Match '<b>0</b><span class="ra">All checks</span>'
+        $t.Css | Should -Not -Match 'data-st='
+    }
+}
