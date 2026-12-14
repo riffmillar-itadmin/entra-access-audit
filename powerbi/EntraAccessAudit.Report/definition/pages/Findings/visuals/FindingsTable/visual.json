@@ -2,12 +2,12 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.4.0/schema.json",
   "name": "FindingsTable",
   "position": {
-    "x": 16,
-    "y": 84,
-    "width": 1248,
-    "height": 440,
-    "z": 17000,
-    "tabOrder": 17000
+    "x": 428,
+    "y": 224,
+    "z": 5000,
+    "width": 836,
+    "height": 432,
+    "tabOrder": 5000
   },
   "visual": {
     "visualType": "tableEx",
@@ -20,15 +20,29 @@
                 "Column": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "Runs"
+                      "Entity": "Status"
                     }
                   },
-                  "Property": "TenantId"
+                  "Property": "Label"
                 }
               },
-              "queryRef": "Runs.TenantId",
-              "nativeQueryRef": "Tenant",
-              "displayName": "Tenant"
+              "queryRef": "Status.Label",
+              "nativeQueryRef": "Status",
+              "displayName": "Status"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Results"
+                    }
+                  },
+                  "Property": "Severity"
+                }
+              },
+              "queryRef": "Results.Severity",
+              "nativeQueryRef": "Severity"
             },
             {
               "field": {
@@ -53,11 +67,11 @@
                       "Entity": "Results"
                     }
                   },
-                  "Property": "Severity"
+                  "Property": "Title"
                 }
               },
-              "queryRef": "Results.Severity",
-              "nativeQueryRef": "Severity"
+              "queryRef": "Results.Title",
+              "nativeQueryRef": "Title"
             },
             {
               "field": {
@@ -67,40 +81,41 @@
                       "Entity": "Results"
                     }
                   },
-                  "Property": "Status"
+                  "Property": "Area"
                 }
               },
-              "queryRef": "Results.Status",
-              "nativeQueryRef": "Result",
-              "displayName": "Result"
+              "queryRef": "Results.Area",
+              "nativeQueryRef": "Area"
             },
             {
               "field": {
                 "Column": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "Findings"
+                      "Entity": "Runs"
                     }
                   },
-                  "Property": "Subject"
+                  "Property": "TenantId"
                 }
               },
-              "queryRef": "Findings.Subject",
-              "nativeQueryRef": "Subject"
+              "queryRef": "Runs.TenantId",
+              "nativeQueryRef": "Tenant",
+              "displayName": "Tenant"
             },
             {
               "field": {
                 "Column": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "Findings"
+                      "Entity": "Results"
                     }
                   },
-                  "Property": "Detail"
+                  "Property": "FindingCount"
                 }
               },
-              "queryRef": "Findings.Detail",
-              "nativeQueryRef": "Detail"
+              "queryRef": "Results.FindingCount",
+              "nativeQueryRef": "Findings",
+              "displayName": "Findings"
             }
           ]
         }
@@ -115,15 +130,15 @@
                     "Entity": "Results"
                   }
                 },
-                "Property": "SeverityRank"
+                "Property": "Severity"
               }
             },
             "direction": "Ascending"
           }
-        ]
+        ],
+        "isDefaultSort": true
       }
     },
-    "drillFilterOtherVisuals": true,
     "objects": {
       "values": [
         {
@@ -135,6 +150,36 @@
                 }
               }
             }
+          }
+        },
+        {
+          "properties": {
+            "fontColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Measure": {
+                      "Expression": {
+                        "SourceRef": {
+                          "Entity": "Results"
+                        }
+                      },
+                      "Property": "Status colour"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "selector": {
+            "data": [
+              {
+                "dataViewWildcard": {
+                  "matchingOption": 1
+                }
+              }
+            ],
+            "metadata": "Status.Label"
           }
         }
       ],
@@ -179,13 +224,157 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Findings'"
+                  "Value": "'Checks to act on: Fail, Warn, Error'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "general": [
+        {
+          "properties": {
+            "altText": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Table of checks that are Fail, Warn, Error on the latest runs. Select a row, then Drill through, for its evidence.'"
                 }
               }
             }
           }
         }
       ]
-    }
+    },
+    "drillFilterOtherVisuals": true
+  },
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "ActLatest",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "Runs"
+              }
+            },
+            "Property": "IsLatest"
+          }
+        },
+        "type": "Categorical",
+        "filter": {
+          "Version": 2,
+          "From": [
+            {
+              "Name": "r",
+              "Entity": "Runs",
+              "Type": 0
+            }
+          ],
+          "Where": [
+            {
+              "Condition": {
+                "In": {
+                  "Expressions": [
+                    {
+                      "Column": {
+                        "Expression": {
+                          "SourceRef": {
+                            "Source": "r"
+                          }
+                        },
+                        "Property": "IsLatest"
+                      }
+                    }
+                  ],
+                  "Values": [
+                    [
+                      {
+                        "Literal": {
+                          "Value": "true"
+                        }
+                      }
+                    ]
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "howCreated": "User",
+        "isHiddenInViewMode": true,
+        "isLockedInViewMode": true
+      },
+      {
+        "name": "ActStates",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "Results"
+              }
+            },
+            "Property": "Status"
+          }
+        },
+        "type": "Categorical",
+        "filter": {
+          "Version": 2,
+          "From": [
+            {
+              "Name": "r",
+              "Entity": "Results",
+              "Type": 0
+            }
+          ],
+          "Where": [
+            {
+              "Condition": {
+                "In": {
+                  "Expressions": [
+                    {
+                      "Column": {
+                        "Expression": {
+                          "SourceRef": {
+                            "Source": "r"
+                          }
+                        },
+                        "Property": "Status"
+                      }
+                    }
+                  ],
+                  "Values": [
+                    [
+                      {
+                        "Literal": {
+                          "Value": "'Fail'"
+                        }
+                      }
+                    ],
+                    [
+                      {
+                        "Literal": {
+                          "Value": "'Warn'"
+                        }
+                      }
+                    ],
+                    [
+                      {
+                        "Literal": {
+                          "Value": "'Error'"
+                        }
+                      }
+                    ]
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "howCreated": "User",
+        "isHiddenInViewMode": true,
+        "isLockedInViewMode": true
+      }
+    ]
   }
 }

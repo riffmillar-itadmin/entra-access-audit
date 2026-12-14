@@ -16,6 +16,8 @@ ref table Runs
 ref table Results
 ref table Findings
 ref table Datasets
+ref table Status
+ref table 'Report mode'
 
 ref cultureInfo en-US
 

@@ -46,7 +46,8 @@ BeforeAll {
                 Name     = $name
                 File     = $file.FullName
                 Text     = [IO.File]::ReadAllText($file.FullName)
-                Columns  = @($lines | Where-Object { $_ -match '^\tcolumn ' } | ForEach-Object { ConvertFrom-TmdlName ($_ -replace '^\tcolumn ', '') })
+                # A calculated column is `column Name = expression`.
+                Columns  = @($lines | Where-Object { $_ -match '^\tcolumn ' } | ForEach-Object { ConvertFrom-TmdlName (($_ -replace '^\tcolumn ', '') -replace '\s*=.*$', '') })
                 Measures = @($lines | Where-Object { $_ -match '^\tmeasure ' } | ForEach-Object { ConvertFrom-TmdlName (($_ -replace '^\tmeasure ', '') -replace '\s*=.*$', '') })
             }
         }
@@ -151,11 +152,50 @@ Describe 'Power BI project files' {
         @(Get-ModelTable | ForEach-Object Name | Sort-Object) | Should -Be @($listed | Sort-Object)
     }
 
+    It 'puts every doc comment directly above a table, column, measure or expression (regression: a stray /// line stopped Desktop opening the model)' {
+        $files = @(Get-ChildItem -LiteralPath $Model -Recurse -Filter '*.tmdl')
+        $files.Count | Should -BeGreaterThan 3
+        foreach ($file in $files) {
+            $lines = [IO.File]::ReadAllLines($file.FullName)
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+                if ($lines[$i] -match '^\t*///') {
+                    $next = if ($i + 1 -lt $lines.Count) { $lines[$i + 1] } else { '' }
+                    $next | Should -Match '^\t*(///|table |column |measure |expression |relationship |partition )' -Because "$($file.Name) line $($i + 1)"
+                }
+            }
+        }
+    }
+
+    It 'quotes the Status table in every DAX expression (regression: Status is a DAX keyword, so Status[Label] and REMOVEFILTERS(Status) broke every visual that used them)' {
+        $bare = foreach ($file in Get-ChildItem -LiteralPath $Model -Recurse -Filter '*.tmdl') {
+            $n = 0
+            foreach ($line in [IO.File]::ReadAllLines($file.FullName)) {
+                $n++
+                # Skip doc comments and the relationship lines, which name tables without DAX.
+                if ($line -match '^\s*///' -or $line -match '^\s*(from|to)Column:') { continue }
+                if ($line -match "(?<!['\w])Status\s*\[" -or $line -match "\(\s*Status\s*\)") { '{0}:{1}: {2}' -f $file.Name, $n, $line.Trim() }
+            }
+        }
+        @($bare) | Should -BeNullOrEmpty
+    }
+
+    It 'names every measure apart from every other measure and every column (regression: a Checks measure beside the Checks column stopped Desktop opening the model)' {
+        $tables = @(Get-ModelTable)
+        $measures = @($tables | ForEach-Object Measures)
+        $columns = @($tables | ForEach-Object Columns)
+        $measures.Count | Should -BeGreaterThan 10
+        # Names aren't case-sensitive.
+        $twice = @($measures | Group-Object { $_.ToLowerInvariant() } | Where-Object Count -gt 1 | ForEach-Object Name)
+        $twice | Should -BeNullOrEmpty
+        $lower = @($columns | ForEach-Object { $_.ToLowerInvariant() })
+        @($measures | Where-Object { $lower -contains $_.ToLowerInvariant() }) | Should -BeNullOrEmpty
+    }
+
     It 'relates columns that exist' {
         $tables = @(Get-ModelTable)
         $text = [IO.File]::ReadAllText((Join-Path $Model 'relationships.tmdl'))
         $ends = @([regex]::Matches($text, '(?m)^\t(?:fromColumn|toColumn): (\w+)\.(.+)$'))
-        $ends.Count | Should -Be 6
+        $ends.Count | Should -Be 8
         foreach ($e in $ends) {
             $t = $tables | Where-Object Name -eq $e.Groups[1].Value
             $t | Should -Not -BeNullOrEmpty -Because $e.Value
@@ -347,6 +387,244 @@ Describe 'Power BI privacy' {
         $ignore = [IO.File]::ReadAllLines((Join-Path $Root '.gitignore'))
         foreach ($p in '**/.pbi/localSettings.json', '**/.pbi/cache.abf', '*.pbix', '*.pbit') {
             $ignore | Should -Contain $p
+        }
+    }
+}
+
+Describe 'Power BI design' {
+    # The shared audit-report design: one light and one dark theme for every
+    # audit tool, a Status table for the colours the theme can't set by value,
+    # status tiles with a reset tile, Fails only bookmarks and a Finding detail
+    # drill-through.
+    BeforeAll {
+        $script:Themes = Join-Path $Project 'themes'
+        $script:StatusText = [IO.File]::ReadAllText((Join-Path $Model 'tables/Status.tmdl'))
+        $script:StatusRows = @([regex]::Matches($StatusText, '\{ "(\w+)", (\d+), "(#[0-9a-f]{6})", "(#[0-9a-f]{6})" \}') | ForEach-Object {
+                [pscustomobject]@{ Status = $_.Groups[1].Value; Sort = [int]$_.Groups[2].Value; Light = $_.Groups[3].Value; Dark = $_.Groups[4].Value }
+            })
+        $script:LightTheme = Read-JsonFile (Join-Path $Themes 'audit-report-light.json')
+        $script:DarkTheme = Read-JsonFile (Join-Path $Themes 'audit-report-dark.json')
+        $script:DesignVisuals = @(Get-ChildItem -LiteralPath (Join-Path $Report 'pages') -Recurse -Filter 'visual.json' | ForEach-Object {
+                [pscustomobject]@{ Page = $_.Directory.Parent.Parent.Name; Doc = (Read-JsonFile $_.FullName) }
+            })
+        $script:Bookmarks = @(Get-ChildItem -LiteralPath (Join-Path $Report 'bookmarks') -Filter '*.bookmark.json' | ForEach-Object { Read-JsonFile $_.FullName })
+
+        function Get-ContrastRatio {
+            # WCAG 2 contrast ratio of two #rrggbb colours.
+            param([string]$A, [string]$B)
+            $lum = foreach ($hex in $A, $B) {
+                $c = foreach ($i in 1, 3, 5) {
+                    $v = [Convert]::ToInt32($hex.Substring($i, 2), 16) / 255
+                    if ($v -le 0.03928) { $v / 12.92 } else { [math]::Pow(($v + 0.055) / 1.055, 2.4) }
+                }
+                0.2126 * $c[0] + 0.7152 * $c[1] + 0.0722 * $c[2]
+            }
+            $hi = [math]::Max($lum[0], $lum[1]); $lo = [math]::Min($lum[0], $lum[1])
+            ($hi + 0.05) / ($lo + 0.05)
+        }
+
+        function Get-LinkValue {
+            # A button's action property, such as type or bookmark, without its quotes.
+            param($Visual, [string]$Property)
+            # Strict mode: most visuals have no visualContainerObjects or no link.
+            $vco = $Visual.visual.PSObject.Properties['visualContainerObjects']
+            if ($null -eq $vco -or -not $vco.Value.PSObject.Properties['visualLink']) { return $null }
+            $link = @($vco.Value.visualLink)[0]
+            if (-not $link.properties.PSObject.Properties[$Property]) { return $null }
+            $link.properties.$Property.expr.Literal.Value.Trim("'")
+        }
+    }
+
+    It 'ships the shared light and dark themes unchanged' {
+        # The same two files are in every audit tool's powerbi\themes folder. A
+        # change to one goes to all of them, with these hashes.
+        $expected = @{
+            'audit-report-light.json' = '1298597D78AB395790F6098B8EA13FBB54BC9ADAE49A80C1662E84773459596D'
+            'audit-report-dark.json'  = '25DE0D2EB9C52740490469C87571F5488A1CC4595C9161554E0100F009C87CC4'
+        }
+        foreach ($name in $expected.Keys) {
+            (Get-FileHash -LiteralPath (Join-Path $Themes $name) -Algorithm SHA256).Hash | Should -Be $expected[$name] -Because $name
+        }
+    }
+
+    It 'applies the light theme, registered with the report' {
+        $rj = Read-JsonFile (Join-Path $Report 'report.json')
+        $rj.themeCollection.customTheme.name | Should -Be 'audit-report-light.json'
+        $rj.themeCollection.customTheme.type | Should -Be 'RegisteredResources'
+        $item = @(@($rj.resourcePackages | Where-Object name -eq 'RegisteredResources').items | Where-Object name -eq 'audit-report-light.json')
+        $item.Count | Should -Be 1
+        $item[0].type | Should -Be 'CustomTheme'
+        $registered = Join-Path (Split-Path $Report -Parent) "StaticResources/RegisteredResources/$($item[0].path)"
+        (Get-FileHash -LiteralPath $registered).Hash | Should -Be (Get-FileHash -LiteralPath (Join-Path $Themes 'audit-report-light.json')).Hash
+    }
+
+    It 'has a Status row, in order, for every status the audit reports' {
+        $StatusRows.Status | Should -Be @('Fail', 'Warn', 'Error', 'Pass', 'Skipped')
+        @($StatusRows.Sort) | Should -Be @($StatusRows.Sort | Sort-Object)
+        $StatusText | Should -Match '(?m)^\tcolumn Label = '
+        $StatusText | Should -Match '(?m)^\t\tsortByColumn: Sort$'
+    }
+
+    It 'gives every status a glyph, so colour is never the only cue' {
+        foreach ($row in $StatusRows) { $StatusText | Should -Match ('"{0}", UNICHAR\(\d+\)' -f $row.Status) -Because $row.Status }
+    }
+
+    It 'colours each status as the light and dark themes do' {
+        # dataColors 8 to 12 are the status colours, after seven for categories.
+        $index = @{ Fail = 7; Warn = 8; Pass = 9; Skipped = 10; Error = 11 }
+        $checked = 0
+        foreach ($row in @($StatusRows | Where-Object { $index.ContainsKey($_.Status) })) {
+            $row.Light | Should -Be $LightTheme.dataColors[$index[$row.Status]] -Because $row.Status
+            $row.Dark | Should -Be $DarkTheme.dataColors[$index[$row.Status]] -Because $row.Status
+            $checked++
+        }
+        $checked | Should -BeGreaterThan 2
+    }
+
+    It 'keeps every status colour at 4.5:1 or more on the cards and table rows, light and dark' {
+        foreach ($row in $StatusRows) {
+            foreach ($bg in '#ffffff', '#f4f5f7') { Get-ContrastRatio $row.Light $bg | Should -BeGreaterOrEqual 4.5 -Because "$($row.Status) on $bg" }
+            foreach ($bg in '#24262b', '#2d3036', '#18191d') { Get-ContrastRatio $row.Dark $bg | Should -BeGreaterOrEqual 4.5 -Because "$($row.Status) on $bg" }
+        }
+    }
+
+    It 'relates Status to the results, and starts in light mode' {
+        [IO.File]::ReadAllText((Join-Path $Model 'relationships.tmdl')) | Should -Match '(?m)^\tfromColumn: Results\.Status\r?\n\ttoColumn: Status\.Status$'
+        [IO.File]::ReadAllText((Join-Path $Model 'tables/Report mode.tmdl')) | Should -Match 'DATATABLE\("Mode", STRING, \{ \{ "Light" \} \}\)'
+    }
+
+    It 'leaves status filters out of the pass rate' {
+        $fact = [IO.File]::ReadAllText((Join-Path $Model 'tables/Results.tmdl'))
+        $m = [regex]::Match($fact, "(?ms)^\tmeasure 'Pass rate' =(.*?)^\t\tformatString")
+        $m.Success | Should -BeTrue
+        ([regex]::Matches($m.Groups[1].Value, "REMOVEFILTERS\('Status'\)")).Count | Should -Be 2
+        $overview = Read-JsonFile (Join-Path $Report 'pages/Overview/page.json')
+        foreach ($source in 'OverviewStatusTiles', 'OverviewStatusSlicer') {
+            @($overview.visualInteractions | Where-Object { $_.source -eq $source -and $_.target -eq 'OverviewPassRate' -and $_.type -eq 'NoFilter' }).Count |
+                Should -Be 1 -Because $source
+        }
+    }
+
+    It 'shows the text of every button and gives header controls no padding (regression: show inside the default state hid button text, and the theme padding squeezed the page tabs to blank bars)' {
+        $buttons = @($DesignVisuals | Where-Object { $_.Doc.visual.visualType -eq 'actionButton' } | ForEach-Object Doc)
+        $buttons.Count | Should -BeGreaterThan 4
+        foreach ($btn in $buttons) {
+            $plain = @(@($btn.visual.objects.text) | Where-Object { -not $_.PSObject.Properties['selector'] })
+            $plain.Count | Should -Be 1 -Because $btn.name
+            $plain[0].properties.show.expr.Literal.Value | Should -Be 'true' -Because $btn.name
+            foreach ($entry in @($btn.visual.objects.text) | Where-Object { $_.PSObject.Properties['selector'] }) {
+                $entry.properties.PSObject.Properties['show'] | Should -BeNullOrEmpty -Because $btn.name
+            }
+        }
+        $padded = @($DesignVisuals | Where-Object { $_.Doc.visual.visualType -in 'actionButton', 'pageNavigator' } | ForEach-Object Doc)
+        foreach ($v in $padded) {
+            $v.visual.visualContainerObjects.padding[0].properties.top.expr.Literal.Value | Should -Be '0D' -Because $v.name
+        }
+    }
+
+    It 'shows status tiles, a reset tile and synced slicers on <_>' -ForEach @('Overview', 'Findings') {
+        $onPage = @($DesignVisuals | Where-Object Page -eq $_ | ForEach-Object Doc)
+        $tiles = @($onPage | Where-Object { $_.visual.visualType -eq 'advancedSlicerVisual' })
+        $tiles.Count | Should -Be 1
+        $tiles[0].visual.query.queryState.Values.projections[0].field.Column.Property | Should -Be 'Label'
+        # The count and share come from Highlight label, and per-item colours carry the state id as Desktop
+        # saves them (regression: a data-only selector was ignored and the tiles showed no count or colour).
+        $tiles[0].visual.query.queryState.Label.projections[0].field.Measure.Property | Should -Be 'Tile value'
+        # A selected tile keeps a light fill: the fill's show flag sits in its own entry (regression: selected tiles were black).
+        @(@($tiles[0].visual.objects.fillCustom) | Where-Object { -not $_.PSObject.Properties['selector'] }).Count | Should -Be 1
+        @(@($tiles[0].visual.objects.fillCustom) | Where-Object { $_.PSObject.Properties['selector'] -and $_.selector.id -eq 'selected' }).Count | Should -Be 1
+        foreach ($entry in @($tiles[0].visual.objects.accentBar) + @($tiles[0].visual.objects.value)) {
+            if ($entry.selector.PSObject.Properties['data']) {
+                $entry.selector.id | Should -Be 'default'
+                $entry.selector.hierarchyMatching | Should -Be 1
+            }
+        }
+        $reset = @($onPage | Where-Object name -eq "$($_)ResetTile")
+        $reset.Count | Should -Be 1
+        Get-LinkValue $reset[0] 'type' | Should -Be 'ClearAllSlicers'
+        @($reset[0].visual.objects.text)[1].properties.text.expr.Measure.Property | Should -Be 'Reset label'
+        $slicers = @($onPage | Where-Object { $_.visual.visualType -eq 'slicer' })
+        $slicers.Count | Should -BeGreaterOrEqual 5
+        foreach ($s in $slicers) { $s.visual.syncGroup.groupName | Should -Match '^audit-' -Because $s.name }
+    }
+
+    It 'points every bookmark button at a bookmark, and every bookmark at visuals that exist' {
+        $buttons = @($DesignVisuals | Where-Object { (Get-LinkValue $_.Doc 'type') -eq 'Bookmark' })
+        $buttons.Count | Should -Be 2
+        foreach ($b in $buttons) { $Bookmarks.name | Should -Contain (Get-LinkValue $b.Doc 'bookmark') }
+        $listed = (Read-JsonFile (Join-Path $Report 'bookmarks/bookmarks.json')).items.name
+        @($listed | Sort-Object) | Should -Be @($Bookmarks.name | Sort-Object)
+        foreach ($bm in $Bookmarks) {
+            $section = $bm.explorationState.activeSection
+            foreach ($v in $bm.options.targetVisualNames) {
+                @($DesignVisuals | Where-Object { $_.Page -eq $section -and $_.Doc.name -eq $v }).Count | Should -Be 1 -Because "$($bm.name) $v"
+            }
+            # Fails only selects the Fail status and nothing else.
+            $values = @($bm.explorationState.sections.$section.visualContainers.PSObject.Properties.Value |
+                    ForEach-Object { $_.singleVisual.objects.merge.general[0].properties.filter.filter.Where[0].Condition.In.Values[0][0].Literal.Value })
+            $values.Count | Should -Be 2
+            foreach ($value in $values) { $value | Should -Be ("'{0} Fail'" -f [char]0x2715) }
+        }
+    }
+
+    It 'drills through to Finding detail by the check, from a button and from the tables' {
+        $detail = Read-JsonFile (Join-Path $Report 'pages/FindingDetail/page.json')
+        $detail.type | Should -Be 'Drillthrough'
+        $detail.pageBinding.parameters[0].fieldExpr.Column.Property | Should -Be 'CheckId'
+        $button = @($DesignVisuals | Where-Object { (Get-LinkValue $_.Doc 'type') -eq 'Drillthrough' })
+        # Every drill-through is a labelled button named for its page: one drill method, not right-click for some.
+        $toFinding = @($button | Where-Object { (Get-LinkValue $_.Doc 'drillthroughSection') -eq 'FindingDetail' })
+        @($toFinding.Page | Sort-Object) | Should -Be @('Findings', 'Overview')
+        foreach ($b in $button) {
+            $target = Get-LinkValue $b.Doc 'drillthroughSection'
+            $text = @(@($b.Doc.visual.objects.text) | Where-Object { $_.PSObject.Properties['selector'] })[0].properties.text.expr.Literal.Value
+            $text | Should -Match ('^''{0} detail ' -f ($target -replace 'Detail$')) -Because $b.Doc.name
+        }
+        $table = @($DesignVisuals | Where-Object { $_.Doc.name -eq 'FindingsTable' })[0].Doc
+        $table.visual.query.queryState.Values.projections.field.Column.Property | Should -Contain 'CheckId'
+        $back = @($DesignVisuals | Where-Object { $_.Page -eq 'FindingDetail' -and (Get-LinkValue $_.Doc 'type') -eq 'Back' })
+        $back.Count | Should -Be 1
+    }
+
+    It 'reads every scan for the trend, and only the latest for the rest of Overview' {
+        $overview = @($DesignVisuals | Where-Object Page -eq 'Overview' | ForEach-Object Doc)
+        $trend = @($overview | Where-Object name -eq 'OverviewPassRate')[0]
+        $trend.PSObject.Properties['filterConfig'] | Should -BeNullOrEmpty
+        $trend.visual.objects.lineStyles[0].properties.strokeWidth.expr.Literal.Value | Should -Be '3L'
+        foreach ($name in 'OverviewByArea', 'OverviewHosts', 'OverviewNotPassing') {
+            $v = @($overview | Where-Object name -eq $name)[0]
+            @($v.filterConfig.filters.field.Column.Property) | Should -Contain 'IsLatest' -Because $name
+        }
+    }
+
+    It 'colours status series with the shared colours (regression: ThemeDataColor reaches only the first eight theme colours, so Fail showed orange)' {
+        $light = @{}
+        foreach ($row in $StatusRows) { $light["'$($row.Light)'"] = $row.Status }
+        $series = @($DesignVisuals | ForEach-Object { $doc = $_.Doc
+                if ($doc.visual.PSObject.Properties['objects'] -and $doc.visual.objects.PSObject.Properties['dataPoint']) {
+                    foreach ($dp in @($doc.visual.objects.dataPoint)) {
+                        $c = $dp.properties.fill.solid.color.expr
+                        [pscustomobject]@{ Visual = $doc.name; Theme = [bool]$c.PSObject.Properties['ThemeDataColor']; Value = $(if ($c.PSObject.Properties['Literal']) { $c.Literal.Value }) }
+                    }
+                } })
+        @($series | Where-Object Theme) | Should -BeNullOrEmpty
+        @($series | Where-Object Value).Count | Should -BeGreaterThan 1
+        foreach ($s in @($series | Where-Object Value)) { $light.ContainsKey($s.Value) | Should -BeTrue -Because "$($s.Visual) $($s.Value)" }
+    }
+
+    It 'gives every chart and table alt text' {
+        $needAlt = @($DesignVisuals | Where-Object { $_.Page -in 'Overview', 'Findings', 'FindingDetail' -and
+                $_.Doc.visual.visualType -in 'lineChart', 'barChart', 'donutChart', 'tableEx', 'advancedSlicerVisual' })
+        $needAlt.Count | Should -BeGreaterThan 5
+        foreach ($v in $needAlt) { $v.Doc.visual.visualContainerObjects.general[0].properties.altText.expr.Literal.Value | Should -Not -BeNullOrEmpty -Because $v.Doc.name }
+    }
+
+    It 'uses the shared status colours in the HTML report' {
+        $script = [IO.File]::ReadAllText((Join-Path $Root 'Invoke-EntraAccessAudit.ps1'))
+        foreach ($row in @($StatusRows | Where-Object Status -in 'Fail', 'Warn', 'Error', 'Pass', 'Skipped')) {
+            $var = if ($row.Status -eq 'Skipped') { 'skip' } else { $row.Status.ToLower() }
+            $script | Should -Match ("--{0}:\s*{1}" -f $var, $row.Light) -Because "$($row.Status) light"
+            $script | Should -Match ("--{0}:\s*{1}" -f $var, $row.Dark) -Because "$($row.Status) dark"
         }
     }
 }

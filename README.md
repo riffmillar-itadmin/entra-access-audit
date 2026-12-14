@@ -365,27 +365,50 @@ is left at the example `\\fileserver\entra-audit`, the pages load empty. Any
 other folder that can't be read, or that holds no reports, stops the refresh
 with a message that says so.
 
-The template has three pages:
+The template has three pages, plus Finding detail to drill through to:
 
-- **Overview.** Each tenant's latest run: Fail, Warn, Skipped and Error totals,
-  a row per tenant with its counts, age, version and flags (Stale, Errors,
-  datasets not collected), checks by area, and the checks to act on, worst
-  severity first.
+- **Overview.** Each tenant's latest run. Status tiles give the number and
+  share of checks with each result; choose one to filter the page, and the
+  reset tile beside them clears every slicer (in Power BI Desktop, Ctrl+click
+  a button; a click is enough in the service). Slicers for run date, tenant,
+  area, severity and result sit above them and carry over to Findings. Below:
+  the pass rate by run date (Pass out of Pass, Fail, Warn and Error, across
+  every run, not only the latest), open checks by area, a row per tenant with
+  its age, version, Fail, Warn and Error counts and flags (Stale, Errors,
+  datasets not collected), and the high-severity checks not passing.
+  **Fails only** sets the Status slicer and tiles to Fail; **Reset filters**
+  clears the slicers.
 - **Trends.** Pick a tenant. Fail, Warn, Skipped and Error for each run in the
   trend window, and a grid of every check by run (F Fail, W Warn, P Pass, S
   Skipped, E Error). A new release adds checks, and a lapsed licence turns
   checks Skipped, so counts from such runs don't compare one for one; the grid
   shows which checks changed.
-- **Findings.** Every finding in the latest runs, with Area, Severity and Result
-  slicers, and below it the data each run couldn't collect and why.
+- **Findings.** The same slicers and tiles, failing checks by area, the data
+  each run couldn't collect and why, and every check to act on (Fail, Warn or
+  Error) in the latest runs, worst severity first. Select a row and choose
+  **Finding detail ›** for its Finding detail: the check's result and summary on
+  each tenant's latest run, the accounts, apps, policies or settings it named,
+  and its result in every run.
 
 ![Power BI template: the Overview page for the fictional Westmark tenant](docs/images/powerbi-overview.png)
 
-Like the audit's own reports, the template shows counts and results, never a
-score. Refresh after new runs. The template keeps no data, but a `.pbix` saved
+Like the audit's own reports, the template shows counts and results and never
+grades a tenant; the pass-rate trend shows how the share of passing checks
+moves from run to run. Refresh after new runs. The template keeps no data, but a `.pbix` saved
 from it does, and it names real accounts and apps, so treat that file like the
 reports. Reports from before 0.8.0 have no tenant ID; they show as one tenant,
 "(not recorded)".
+
+#### Light and dark
+
+The template uses `audit-report-light.json`, the theme the audit tools share.
+Every result has a glyph and its name (`✕ Fail`, `▲ Warn`, `! Error`, `✓ Pass`,
+`○ Skipped`), and each status colour has a contrast of at least 4.5:1 on the
+cards and table rows. For the dark version, choose View, then Themes, then
+Browse for themes, and pick `powerbi/themes/audit-report-dark.json`. Then
+change the one value in the `Report mode` table from `Light` to `Dark` (it's a
+calculated table, so edit its formula), so the status colours switch with the
+theme.
 
 The template's source is the Power BI project in [powerbi/](powerbi/), plain text
 that Power BI Desktop opens directly (`EntraAccessAudit.pbip`).
@@ -467,6 +490,7 @@ tests and I decide what ships.
 
 | Version | Date | Changes |
 | --- | --- | --- |
+| 1.5.0 | 2026-12-14 | The Power BI template takes the design shared by the audit tools. A light theme (a dark one ships beside it in `powerbi/themes`), status tiles with the count and share of each result that filter the page, and a reset tile that appears while a slicer is on. Run date, Tenant, Area, Severity and Status slicers, synced across pages. Overview adds a pass rate by run date (Pass out of Pass, Fail, Warn and Error) and the high-severity checks not passing; Findings lists the checks to act on, with a Finding detail button to a new Finding detail page (Overview has one too): the check's result and findings on each tenant's latest run, and its result in every run. Fails only bookmarks and Reset filters buttons. Every result shows a glyph and its name, so colour is never the only cue. The HTML report uses the same colours. No audit changes. |
 | 1.4.1 | 2026-12-14 | The HTML report's result tiles are filters. Choose Fail, Warn, Pass, Skipped or Error to show only those checks, with areas that have none hidden; the first tile, All checks, reads Show all while a filter is on and clears it. A tile with a count of 0 isn't clickable. The page still has no script: the tiles are hidden radio buttons and CSS `:has()`, and a browser without `:has()` shows every check. No audit changes. The summary that the test and lint scripts end with prints one blank line after the closing RESULT bar, and the next script's first edition header adds none, so test and lint summaries are spaced the same. The ASCII test skips `out/`, the gitignored module build, which failed it on a PC with a leftover Gallery build. |
 | 1.4.0 | 2026-12-02 | Now with 55 checks. New Devices area: DEV-01 stale devices, DEV-02 MFA to join or register a device (from the device settings or a Conditional Access policy on Register or join devices), DEV-03 local administrators on Entra-joined devices, DEV-04 Windows LAPS, DEV-05 users who can read their own devices' BitLocker keys. New scope `Device.Read.All` for the device list; the device registration settings and the BitLocker setting are read with `Policy.Read.All` (an app needs `Policy.Read.DeviceConfiguration` for the registration settings). Snapshot schema 10; on older snapshots DEV-01 to DEV-05 are Skipped. |
 | 1.3.1 | 2026-12-01 | Break-glass alerts, from a lab deploy test: the rules no longer resolve automatically, so they don't send a Resolved email after each alert, and a real repeat isn't held back until the first alert resolves. `bg-ga-assignment-change` keeps only the completed row of a PIM change, so one change sends one email, not three; a PIM role that ends on schedule sends none. Redeploy the template to update existing rules. No audit changes. |

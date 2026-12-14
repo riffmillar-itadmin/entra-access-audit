@@ -3,11 +3,11 @@
   "name": "FindingsTitle",
   "position": {
     "x": 16,
-    "y": 8,
+    "y": 10,
+    "z": 1000,
     "width": 560,
-    "height": 64,
-    "z": 13000,
-    "tabOrder": 13000
+    "height": 48,
+    "tabOrder": 1000
   },
   "visual": {
     "visualType": "textbox",
@@ -19,10 +19,10 @@
               {
                 "textRuns": [
                   {
-                    "value": "Findings in the latest runs",
+                    "value": "Entra access audit",
                     "textStyle": {
-                      "fontSize": "20pt",
-                      "fontWeight": "bold"
+                      "fontFamily": "Segoe UI Variable Display Semibold",
+                      "fontSize": "20px"
                     }
                   }
                 ]
@@ -30,9 +30,9 @@
               {
                 "textRuns": [
                   {
-                    "value": "The reports name real accounts and apps. Keep this file somewhere private.",
+                    "value": "Latest run for each tenant, from the audit reports in ReportFolder. Evidence, not a verdict.",
                     "textStyle": {
-                      "fontSize": "10pt"
+                      "fontSize": "12px"
                     }
                   }
                 ]

@@ -223,6 +223,10 @@
                        (it reads Show all while a filter is on). No script:
                        hidden radio buttons and CSS :has(). Test summaries
                        end with a blank line; the ASCII test skips out\.
+    1.5.0  2026-12-14  Power BI template in the shared audit-report design:
+                       light and dark themes, status tiles and slicers, a
+                       pass-rate trend, a Finding detail page, Fails only
+                       bookmarks. HTML report colours match it.
 #>
 
 [CmdletBinding()]
@@ -239,7 +243,7 @@ param(
 
 Set-StrictMode -Version Latest
 
-$EntraAccessAuditVersion = '1.4.1'
+$EntraAccessAuditVersion = '1.5.0'
 $SnapshotSchemaVersion = 10
 
 # The delegated scopes the collector asks for. All read-only.
@@ -3279,8 +3283,8 @@ function ConvertTo-AuditHtml {
     $sb = [Text.StringBuilder]::new()
     [void]$sb.AppendLine('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">')
     [void]$sb.AppendLine("<title>Entra access audit $collected</title><style>")
-    [void]$sb.AppendLine(':root{--bg:#fff;--fg:#1f2328;--muted:#59636e;--line:#d1d9e0;--card:#f6f8fa;--fail:#cf222e;--warn:#9a6700;--pass:#1a7f37;--skip:#59636e;--error:#8250df}')
-    [void]$sb.AppendLine('@media (prefers-color-scheme: dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9198a1;--line:#3d444d;--card:#151b23;--fail:#ff7b72;--warn:#d29922;--pass:#3fb950;--skip:#9198a1;--error:#bc8cff}}')
+    [void]$sb.AppendLine(':root{--bg:#fff;--fg:#15171b;--muted:#575e69;--line:#e1e4e8;--card:#f4f5f7;--fail:#cf222e;--warn:#8a5c00;--pass:#1a7f37;--skip:#575e69;--error:#8250df}')
+    [void]$sb.AppendLine('@media (prefers-color-scheme: dark){:root{--bg:#18191d;--fg:#eceef1;--muted:#a3a8b0;--line:#3b3e45;--card:#24262b;--fail:#ff7b72;--warn:#f0b13c;--pass:#5cd08a;--skip:#a3a8b0;--error:#c3a3ff}}')
     [void]$sb.AppendLine('body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg);margin:0;padding:24px 16px;line-height:1.45}main{max-width:1100px;margin:0 auto}')
     [void]$sb.AppendLine('h1{font-size:1.5rem;margin:0 0 4px}h2{font-size:1.15rem;margin:28px 0 8px}.muted{color:var(--muted)}')
     [void]$sb.AppendLine('.tiles{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.tile{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 14px;min-width:80px}.tile b{display:block;font-size:1.4rem}')

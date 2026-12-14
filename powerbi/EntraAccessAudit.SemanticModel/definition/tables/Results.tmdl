@@ -26,6 +26,101 @@ table Results
 	measure 'Status code' = SWITCH(SELECTEDVALUE(Results[Status]), "Fail", "F", "Warn", "W", "Pass", "P", "Skipped", "S", "Error", "E")
 		lineageTag: f8fb4898-093d-5438-8234-f1cb7d103bff
 
+	/// Results in context; 0 rather than blank, so every status tile shows.
+	measure 'Result count' = COUNTROWS(Results) + 0
+		formatString: 0
+		lineageTag: b995c6ce-d4ca-5025-ab5a-d8c4e23a2eb2
+
+	/// Share of the results in context that have this status.
+	measure '% of checks' = DIVIDE(COUNTROWS(Results), CALCULATE(COUNTROWS(Results), ALL('Status')))
+		formatString: 0%
+		lineageTag: f88ada99-7df0-567a-bca3-c5e1cb6ef029
+
+	/// Pass out of Pass, Fail, Warn, Error. Skipped and other states are left out; a status filter doesn't change it.
+	measure 'Pass rate' =
+			VAR passed = CALCULATE(COUNTROWS(Results), REMOVEFILTERS('Status'), Results[Status] = "Pass")
+			VAR judged = CALCULATE(COUNTROWS(Results), REMOVEFILTERS('Status'), Results[Status] IN { "Pass", "Fail", "Warn", "Error" })
+			RETURN DIVIDE(passed, judged)
+		formatString: 0.0%
+		lineageTag: 0a9515e0-26d2-5296-b927-04273ec37762
+
+	/// The colour of the status in context, for the theme in use (Report mode).
+	measure 'Status colour' = IF(SELECTEDVALUE('Report mode'[Mode], "Light") = "Dark", SELECTEDVALUE('Status'[Dark]), SELECTEDVALUE('Status'[Light]))
+		lineageTag: ee369597-b6c3-50f7-a438-ab1fb71b450a
+
+	measure 'Fail colour' = CALCULATE([Status colour], REMOVEFILTERS('Status'), 'Status'[Status] = "Fail")
+		isHidden
+		lineageTag: 701e931c-038c-5e05-bada-527f0e0d9d9a
+
+	measure 'Warn colour' = CALCULATE([Status colour], REMOVEFILTERS('Status'), 'Status'[Status] = "Warn")
+		isHidden
+		lineageTag: 5fd9e3a5-95a6-5676-ad31-6ff20da63435
+
+	measure 'Error colour' = CALCULATE([Status colour], REMOVEFILTERS('Status'), 'Status'[Status] = "Error")
+		isHidden
+		lineageTag: ca8b71dc-3be8-50f8-9d7f-10edc6011cb1
+
+	measure 'Pass colour' = CALCULATE([Status colour], REMOVEFILTERS('Status'), 'Status'[Status] = "Pass")
+		isHidden
+		lineageTag: aae710d6-e95d-570b-8354-1ff9b0ff3658
+
+	measure 'Skipped colour' = CALCULATE([Status colour], REMOVEFILTERS('Status'), 'Status'[Status] = "Skipped")
+		isHidden
+		lineageTag: eab652e6-c646-5728-8a1d-10258325891d
+
+	/// The count and share a status tile shows.
+	measure 'Tile value' = FORMAT([Result count], "0") & "  " & FORMAT([% of checks], "0%")
+		isHidden
+		lineageTag: db887e2e-b980-588c-b3f7-327b58c41335
+
+	/// Text of the reset tile: blank when no slicer filters the page.
+	measure 'Filter summary' =
+			VAR n =
+			    INT(ISFILTERED('Status'[Label])) +
+			    INT(ISFILTERED('Status'[Status])) +
+			    INT(ISFILTERED('Results'[Area])) +
+			    INT(ISFILTERED('Results'[Severity])) +
+			    INT(ISFILTERED('Runs'[TenantId])) +
+			    INT(ISFILTERED('Runs'[RunDate]))
+			RETURN IF(n > 0, UNICHAR(8634) & " Reset filters")
+		lineageTag: 2fa6215f-2a03-5f19-8405-944360f257c1
+
+	/// The reset tile's text. A button with blank text shows its default label, so a no-break space stands in.
+	measure 'Reset label' = IF(ISBLANK([Filter summary]), UNICHAR(160), [Filter summary])
+		isHidden
+		lineageTag: 81c686c9-d7b8-52af-8626-590cb547af79
+
+	/// The reset tile takes the page colour, and so disappears, when nothing is filtered.
+	measure 'Reset fill' =
+			VAR isDark = SELECTEDVALUE('Report mode'[Mode], "Light") = "Dark"
+			RETURN IF(ISBLANK([Filter summary]), IF(isDark, "#18191d", "#eceef1"), IF(isDark, "#eceef1", "#15171b"))
+		isHidden
+		lineageTag: f57fc4dd-a3f5-5afc-8fcb-60d6dab4b279
+
+	measure 'Reset text colour' = IF(SELECTEDVALUE('Report mode'[Mode], "Light") = "Dark", "#18191d", "#ffffff")
+		isHidden
+		lineageTag: d09851e5-7ac2-504c-b7ec-97ef881021ef
+
+	/// The check on the Finding detail page.
+	measure 'Finding heading' = IF(HASONEVALUE(Results[CheckId]), SELECTEDVALUE(Results[CheckId]) & " " & UNICHAR(183) & " " & SELECTEDVALUE(Results[Title]), "Drill through from Findings to see one check")
+		lineageTag: dce48e24-9202-5335-8127-fe9703da1623
+
+	measure 'Finding area' = SELECTEDVALUE(Results[Area])
+		lineageTag: 67654333-8506-52d6-a334-3f6b9aa84c27
+
+	measure 'Finding severity' = SELECTEDVALUE(Results[Severity])
+		lineageTag: ef061af6-6363-50d5-8e6e-a52d71342a84
+
+	/// The earliest run in which it was Fail or Warn or Error.
+	measure 'First open' = CALCULATE(MINX(Results, RELATED(Runs[CollectedUtc])), Results[Status] IN { "Fail", "Warn", "Error" }, REMOVEFILTERS(Runs[IsLatest]))
+		formatString: yyyy-mm-dd
+		lineageTag: e5e453ba-30f3-5bf5-b857-62acbb4faa1a
+
+	/// Runs in context where the check is Fail, Warn or Error.
+	measure 'Tenants not passing' = CALCULATE(DISTINCTCOUNT(Results[RunKey]), Results[Status] IN { "Fail", "Warn", "Error" }) + 0
+		formatString: 0
+		lineageTag: f14339df-3b8e-5c67-9479-e694793e62b4
+
 	column ResultKey
 		dataType: string
 		isHidden
