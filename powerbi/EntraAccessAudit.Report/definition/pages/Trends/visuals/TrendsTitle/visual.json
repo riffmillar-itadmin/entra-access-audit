@@ -5,7 +5,7 @@
     "x": 16,
     "y": 8,
     "width": 760,
-    "height": 64,
+    "height": 84,
     "z": 9000,
     "tabOrder": 9000
   },
@@ -22,7 +22,8 @@
                     "value": "Trends across runs",
                     "textStyle": {
                       "fontSize": "20pt",
-                      "fontWeight": "bold"
+                      "fontWeight": "bold",
+                      "color": "#ffffff"
                     }
                   }
                 ]
@@ -32,7 +33,8 @@
                   {
                     "value": "Pick one tenant. Counts from runs with different versions or licences don't compare one for one: new checks start at 0, and Skipped rises when data stops.",
                     "textStyle": {
-                      "fontSize": "10pt"
+                      "fontSize": "10pt",
+                      "color": "#c9dce2"
                     }
                   }
                 ]

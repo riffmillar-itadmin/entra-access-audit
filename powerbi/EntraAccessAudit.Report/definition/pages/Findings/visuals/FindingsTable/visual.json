@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.4.0/schema.json",
   "name": "FindingsTable",
   "position": {
-    "x": 428,
-    "y": 224,
+    "x": 429,
+    "y": 268,
     "z": 5000,
-    "width": 836,
-    "height": 432,
+    "width": 834,
+    "height": 435,
     "tabOrder": 5000
   },
   "visual": {
@@ -211,26 +211,6 @@
       ]
     },
     "visualContainerObjects": {
-      "title": [
-        {
-          "properties": {
-            "show": {
-              "expr": {
-                "Literal": {
-                  "Value": "true"
-                }
-              }
-            },
-            "text": {
-              "expr": {
-                "Literal": {
-                  "Value": "'Checks to act on: Fail, Warn, Error'"
-                }
-              }
-            }
-          }
-        }
-      ],
       "general": [
         {
           "properties": {
@@ -238,6 +218,45 @@
               "expr": {
                 "Literal": {
                   "Value": "'Table of checks that are Fail, Warn, Error on the latest runs. Select a row, then Drill through, for its evidence.'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "background": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "border": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
                 }
               }
             }

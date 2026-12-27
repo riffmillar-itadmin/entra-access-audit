@@ -3,10 +3,10 @@
   "name": "OverviewHosts",
   "position": {
     "x": 16,
-    "y": 472,
+    "y": 432,
     "z": 5000,
     "width": 620,
-    "height": 188,
+    "height": 272,
     "tabOrder": 5000
   },
   "visual": {

@@ -3,7 +3,7 @@
   "name": "OverviewClearSlicers",
   "position": {
     "x": 1132,
-    "y": 18,
+    "y": 16,
     "z": 1300,
     "width": 132,
     "height": 32,
@@ -59,6 +59,17 @@
                   "Value": "'Reset filters'"
                 }
               }
+            },
+            "fontColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#ffffff'"
+                    }
+                  }
+                }
+              }
             }
           },
           "selector": {
@@ -91,9 +102,8 @@
               "solid": {
                 "color": {
                   "expr": {
-                    "ThemeDataColor": {
-                      "ColorId": 0,
-                      "Percent": 0
+                    "Literal": {
+                      "Value": "'#ffffff'"
                     }
                   }
                 }
@@ -111,7 +121,7 @@
             "roundEdge": {
               "expr": {
                 "Literal": {
-                  "Value": "6L"
+                  "Value": "16L"
                 }
               }
             }
@@ -185,6 +195,19 @@
         }
       ],
       "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "border": [
         {
           "properties": {
             "show": {

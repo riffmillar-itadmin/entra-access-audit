@@ -3,9 +3,9 @@
   "name": "TrendsGrid",
   "position": {
     "x": 16,
-    "y": 356,
+    "y": 376,
     "width": 1248,
-    "height": 348,
+    "height": 336,
     "z": 12000,
     "tabOrder": 12000
   },
@@ -149,7 +149,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Each check, run by run: F Fail, W Warn, P Pass, S Skipped, E Error'"
+                  "Value": "'Each check, run by run: Fail (F), Warn (W), Pass (P), Skipped (S), Error (E)'"
                 }
               }
             }

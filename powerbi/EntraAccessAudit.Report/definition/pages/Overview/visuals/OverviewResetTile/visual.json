@@ -3,10 +3,10 @@
   "name": "OverviewResetTile",
   "position": {
     "x": 1076,
-    "y": 128,
+    "y": 82,
     "z": 3100,
     "width": 188,
-    "height": 84,
+    "height": 70,
     "tabOrder": 3100
   },
   "visual": {
@@ -132,7 +132,7 @@
             "roundEdge": {
               "expr": {
                 "Literal": {
-                  "Value": "6L"
+                  "Value": "12L"
                 }
               }
             }
@@ -249,6 +249,19 @@
         }
       ],
       "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "border": [
         {
           "properties": {
             "show": {
