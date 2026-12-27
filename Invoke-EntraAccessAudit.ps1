@@ -232,6 +232,8 @@
                        buttons and bright status tiles; rounded cards
                        with tinted title strips; bold numbers. New status
                        colours, shared with the HTML report.
+    1.6.1  2026-12-27  The Release carries the dark template too,
+                       EntraAccessAudit-Dark.pbit. No code changes.
 #>
 
 [CmdletBinding()]
@@ -248,7 +250,7 @@ param(
 
 Set-StrictMode -Version Latest
 
-$EntraAccessAuditVersion = '1.6.0'
+$EntraAccessAuditVersion = '1.6.1'
 $SnapshotSchemaVersion = 10
 
 # The delegated scopes the collector asks for. All read-only.

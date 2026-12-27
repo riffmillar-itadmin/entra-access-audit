@@ -349,7 +349,8 @@ subfolders included, and needs nothing else: no snapshot, no Graph access and
 no account. [Power BI Desktop](https://powerbi.microsoft.com/desktop/) is free
 and works without signing in.
 
-Download `EntraAccessAudit.pbit` from the [latest release](../../releases/latest)
+Download `EntraAccessAudit.pbit` (or `EntraAccessAudit-Dark.pbit` for the dark theme)
+from the [latest release](../../releases/latest)
 and open it. Power BI asks for three parameters. The boxes start empty, so
 fill in all three:
 
@@ -494,6 +495,7 @@ tests and I decide what ships.
 
 | Version | Date | Changes |
 | --- | --- | --- |
+| 1.6.1 | 2026-12-27 | The Release carries the dark template, `EntraAccessAudit-Dark.pbit`, beside the light one. No audit changes. |
 | 1.6.0 | 2026-12-27 | The Power BI template has a new look, shared by the audit tools. Every page opens with a navy title band: the title in white over a short line saying what the page reads, the page tabs and the Fails only and Reset filters buttons as pills, and on Overview and Findings the status tiles, each filled with its own bright colour. The slicers sit under the band. Cards have rounded corners, a thin border and a tinted title strip, and big numbers are bold. The status colours change with it (Fail crimson, Warn amber, Error violet, Pass green, Skipped slate), still at least 4.5:1 on cards and rows in both themes, and the HTML report uses the same ones. No audit changes. |
 | 1.5.0 | 2026-12-14 | The Power BI template takes the design shared by the audit tools. A light theme (a dark one ships beside it in `powerbi/themes`), status tiles with the count and share of each result that filter the page, and a reset tile that appears while a slicer is on. Run date, Tenant, Area, Severity and Status slicers, synced across pages. Overview adds a pass rate by run date (Pass out of Pass, Fail, Warn and Error) and the high-severity checks not passing; Findings lists the checks to act on, with a Finding detail button to a new Finding detail page (Overview has one too): the check's result and findings on each tenant's latest run, and its result in every run. Fails only bookmarks and Reset filters buttons. Every result shows a glyph and its name, so colour is never the only cue. The HTML report uses the same colours. No audit changes. |
 | 1.4.1 | 2026-12-14 | The HTML report's result tiles are filters. Choose Fail, Warn, Pass, Skipped or Error to show only those checks, with areas that have none hidden; the first tile, All checks, reads Show all while a filter is on and clears it. A tile with a count of 0 isn't clickable. The page still has no script: the tiles are hidden radio buttons and CSS `:has()`, and a browser without `:has()` shows every check. No audit changes. The summary that the test and lint scripts end with prints one blank line after the closing RESULT bar, and the next script's first edition header adds none, so test and lint summaries are spaced the same. The ASCII test skips `out/`, the gitignored module build, which failed it on a PC with a leftover Gallery build. |
