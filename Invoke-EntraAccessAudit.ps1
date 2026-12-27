@@ -227,6 +227,11 @@
                        light and dark themes, status tiles and slicers, a
                        pass-rate trend, a Finding detail page, Fails only
                        bookmarks. HTML report colours match it.
+    1.6.0  2026-12-27  Power BI template restyled: a navy title band on
+                       every page holding the title, page tabs, pill
+                       buttons and bright status tiles; rounded cards
+                       with tinted title strips; bold numbers. New status
+                       colours, shared with the HTML report.
 #>
 
 [CmdletBinding()]
@@ -243,7 +248,7 @@ param(
 
 Set-StrictMode -Version Latest
 
-$EntraAccessAuditVersion = '1.5.0'
+$EntraAccessAuditVersion = '1.6.0'
 $SnapshotSchemaVersion = 10
 
 # The delegated scopes the collector asks for. All read-only.
@@ -3283,8 +3288,8 @@ function ConvertTo-AuditHtml {
     $sb = [Text.StringBuilder]::new()
     [void]$sb.AppendLine('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">')
     [void]$sb.AppendLine("<title>Entra access audit $collected</title><style>")
-    [void]$sb.AppendLine(':root{--bg:#fff;--fg:#15171b;--muted:#575e69;--line:#e1e4e8;--card:#f4f5f7;--fail:#cf222e;--warn:#8a5c00;--pass:#1a7f37;--skip:#575e69;--error:#8250df}')
-    [void]$sb.AppendLine('@media (prefers-color-scheme: dark){:root{--bg:#18191d;--fg:#eceef1;--muted:#a3a8b0;--line:#3b3e45;--card:#24262b;--fail:#ff7b72;--warn:#f0b13c;--pass:#5cd08a;--skip:#a3a8b0;--error:#c3a3ff}}')
+    [void]$sb.AppendLine(':root{--bg:#fff;--fg:#15171b;--muted:#575e69;--line:#e1e4e8;--card:#f4f5f7;--fail:#c41d55;--warn:#7a4f00;--pass:#08745a;--skip:#56657a;--error:#6535d0}')
+    [void]$sb.AppendLine('@media (prefers-color-scheme: dark){:root{--bg:#18191d;--fg:#eceef1;--muted:#a3a8b0;--line:#3b3e45;--card:#24262b;--fail:#ff8fb0;--warn:#ffc247;--pass:#3ddba6;--skip:#aebccb;--error:#bca3ff}}')
     [void]$sb.AppendLine('body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg);margin:0;padding:24px 16px;line-height:1.45}main{max-width:1100px;margin:0 auto}')
     [void]$sb.AppendLine('h1{font-size:1.5rem;margin:0 0 4px}h2{font-size:1.15rem;margin:28px 0 8px}.muted{color:var(--muted)}')
     [void]$sb.AppendLine('.tiles{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.tile{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 14px;min-width:80px}.tile b{display:block;font-size:1.4rem}')

@@ -3,10 +3,10 @@
   "name": "OverviewPassRate",
   "position": {
     "x": 16,
-    "y": 224,
+    "y": 228,
     "z": 4000,
     "width": 620,
-    "height": 236,
+    "height": 192,
     "tabOrder": 4000
   },
   "visual": {

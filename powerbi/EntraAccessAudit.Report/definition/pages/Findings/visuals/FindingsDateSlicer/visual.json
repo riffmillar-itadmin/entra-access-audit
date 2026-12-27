@@ -3,10 +3,10 @@
   "name": "FindingsDateSlicer",
   "position": {
     "x": 16,
-    "y": 64,
+    "y": 168,
     "z": 2000,
     "width": 288,
-    "height": 56,
+    "height": 52,
     "tabOrder": 2000
   },
   "visual": {

@@ -439,8 +439,8 @@ Describe 'Power BI design' {
         # The same two files are in every audit tool's powerbi\themes folder. A
         # change to one goes to all of them, with these hashes.
         $expected = @{
-            'audit-report-light.json' = '1298597D78AB395790F6098B8EA13FBB54BC9ADAE49A80C1662E84773459596D'
-            'audit-report-dark.json'  = '25DE0D2EB9C52740490469C87571F5488A1CC4595C9161554E0100F009C87CC4'
+            'audit-report-light.json' = 'D461B71C367586103E3EE1EFCF3F07FBD34E54B17887832F422161E4273CC337'
+            'audit-report-dark.json'  = '9803DD9FF4DFCE2F1CEC88EF751FE4E447F506DD08A9703391FCB9DEE2F35F68'
         }
         foreach ($name in $expected.Keys) {
             (Get-FileHash -LiteralPath (Join-Path $Themes $name) -Algorithm SHA256).Hash | Should -Be $expected[$name] -Because $name
@@ -483,8 +483,8 @@ Describe 'Power BI design' {
 
     It 'keeps every status colour at 4.5:1 or more on the cards and table rows, light and dark' {
         foreach ($row in $StatusRows) {
-            foreach ($bg in '#ffffff', '#f4f5f7') { Get-ContrastRatio $row.Light $bg | Should -BeGreaterOrEqual 4.5 -Because "$($row.Status) on $bg" }
-            foreach ($bg in '#24262b', '#2d3036', '#18191d') { Get-ContrastRatio $row.Dark $bg | Should -BeGreaterOrEqual 4.5 -Because "$($row.Status) on $bg" }
+            foreach ($bg in '#ffffff', '#f1f5f9') { Get-ContrastRatio $row.Light $bg | Should -BeGreaterOrEqual 4.5 -Because "$($row.Status) on $bg" }
+            foreach ($bg in '#141e29', '#1a2532', '#0b1219') { Get-ContrastRatio $row.Dark $bg | Should -BeGreaterOrEqual 4.5 -Because "$($row.Status) on $bg" }
         }
     }
 
@@ -518,8 +518,144 @@ Describe 'Power BI design' {
         }
         $padded = @($DesignVisuals | Where-Object { $_.Doc.visual.visualType -in 'actionButton', 'pageNavigator' } | ForEach-Object Doc)
         foreach ($v in $padded) {
-            $v.visual.visualContainerObjects.padding[0].properties.top.expr.Literal.Value | Should -Be '0D' -Because $v.name
+            $v.visual.visualContainerObjects.padding[0].properties.top.expr.Literal.Value | Should -BeIn @('0D', '2D') -Because $v.name
         }
+    }
+
+    It 'draws the navy title band behind the header of every page' {
+        $pages = @(Get-ChildItem -LiteralPath (Join-Path $Report 'pages') -Directory)
+        $pages.Count | Should -BeGreaterThan 2
+        foreach ($p in $pages) {
+            $onPage = @($DesignVisuals | Where-Object Page -eq $p.Name | ForEach-Object Doc)
+            $band = @($onPage | Where-Object { $_.visual.visualType -eq 'shape' -and $_.name -like '*Band' })
+            $band.Count | Should -Be 1 -Because $p.Name
+            $band[0].position.x | Should -Be 0 -Because $p.Name
+            $band[0].position.y | Should -Be 0 -Because $p.Name
+            $band[0].position.width | Should -Be 1280 -Because $p.Name
+            @($band[0].visual.objects.fill)[1].properties.fillColor.solid.color.expr.Literal.Value | Should -Be "'#003b6f'" -Because $p.Name
+            foreach ($v in @($onPage | Where-Object name -ne $band[0].name)) {
+                $v.position.z | Should -BeGreaterThan $band[0].position.z -Because "$($v.name) sits on the band"
+            }
+        }
+    }
+
+    It 'fills each status tile with its bright colour and keeps the tile text dark enough to read' {
+        $fact = [IO.File]::ReadAllText((Join-Path $Model 'tables/Results.tmdl'))
+        $fact | Should -Match "(?m)^\tmeasure 'Tile colour' = SELECTEDVALUE\('Status'\[Dark\]\)$"
+        foreach ($row in $StatusRows) { Get-ContrastRatio $row.Dark '#10201a' | Should -BeGreaterOrEqual 4.5 -Because "$($row.Status) tile" }
+        $tiles = @($DesignVisuals | ForEach-Object Doc | Where-Object { $_.visual.visualType -eq 'advancedSlicerVisual' })
+        $tiles.Count | Should -Be 2
+        foreach ($t in $tiles) {
+            $fills = @($t.visual.objects.fillCustom | Where-Object { $_.PSObject.Properties['selector'] })
+            $fills.Count | Should -Be 2 -Because $t.name
+            foreach ($f in $fills) { $f.properties.fillColor.solid.color.expr.Measure.Property | Should -Be 'Tile colour' -Because $t.name }
+            @($t.visual.objects.value)[0].properties.fontColor.solid.color.expr.Literal.Value | Should -Be "'#10201a'" -Because $t.name
+            @($t.visual.objects.label)[0].properties.fontColor.solid.color.expr.Literal.Value | Should -Be "'#10201a'" -Because $t.name
+        }
+    }
+
+    It 'draws every button as a pill' {
+        $buttons = @($DesignVisuals | ForEach-Object Doc | Where-Object { $_.visual.visualType -eq 'actionButton' })
+        $buttons.Count | Should -BeGreaterThan 4
+        foreach ($btn in $buttons) {
+            [int](@($btn.visual.objects.shape)[0].properties.roundEdge.expr.Literal.Value.TrimEnd('L')) | Should -BeGreaterOrEqual 12 -Because $btn.name
+        }
+    }
+
+    It 'keeps the band controls readable (regression: tile text was clipped and the page tabs lost their top outline)' {
+        foreach ($t in @($DesignVisuals | ForEach-Object Doc | Where-Object { $_.visual.visualType -eq 'advancedSlicerVisual' })) {
+            $t.position.height | Should -BeGreaterOrEqual 70 -Because $t.name
+            [double](@($t.visual.objects.label)[0].properties.fontSize.expr.Literal.Value.TrimEnd('D')) | Should -BeLessOrEqual 14 -Because $t.name
+        }
+        foreach ($n in @($DesignVisuals | ForEach-Object Doc | Where-Object { $_.visual.visualType -eq 'pageNavigator' })) {
+            $n.visual.visualContainerObjects.padding[0].properties.top.expr.Literal.Value | Should -Be '2D' -Because $n.name
+        }
+    }
+
+    It 'shows the drill buttons apart from the page, enabled or not (regression: an enabled button took the background colour)' {
+        $drills = @($DesignVisuals | Where-Object { (Get-LinkValue $_.Doc 'type') -eq 'Drillthrough' } | ForEach-Object Doc)
+        $drills.Count | Should -BeGreaterThan 0
+        foreach ($btn in $drills) {
+            $fill = @($btn.visual.objects.fill | Where-Object { $_.PSObject.Properties['selector'] })
+            @($fill | Where-Object { $_.selector.id -eq 'default' })[0].properties.fillColor.solid.color.expr.Literal.Value | Should -Be "'#003b6f'" -Because $btn.name
+            @($fill | Where-Object { $_.selector.id -eq 'disabled' }).Count | Should -Be 1 -Because $btn.name
+        }
+    }
+
+    It 'gives the Overview tables room for several rows (regression: they showed two rows)' {
+        foreach ($name in 'OverviewHosts', 'OverviewNotPassing') {
+            @($DesignVisuals | ForEach-Object Doc | Where-Object name -eq $name)[0].position.height | Should -BeGreaterOrEqual 200 -Because $name
+        }
+    }
+
+    It 'puts each drill button in a title strip that no table reaches (regression: Desktop drew a selected table over the button, even with Maintain layer order)' {
+        foreach ($page in 'Overview', 'Findings') {
+            $onPage = @($DesignVisuals | Where-Object Page -eq $page | ForEach-Object Doc)
+            $tables = @($onPage | Where-Object { $_.visual.visualType -eq 'tableEx' })
+            $buttons = @($onPage | Where-Object { (Get-LinkValue $_ 'type') -eq 'Drillthrough' })
+            $buttons.Count | Should -BeGreaterThan 0 -Because $page
+            foreach ($btn in $buttons) {
+                $b = $btn.position
+                foreach ($t in $tables) {
+                    $p = $t.position
+                    $apart = ($b.x + $b.width -le $p.x) -or ($p.x + $p.width -le $b.x) -or ($b.y + $b.height -le $p.y) -or ($p.y + $p.height -le $b.y)
+                    $apart | Should -BeTrue -Because "$($btn.name) and $($t.name)"
+                }
+                $frame = @($onPage | Where-Object { $_.name -like '*Frame' -and $b.x -ge $_.position.x -and ($b.x + $b.width) -le ($_.position.x + $_.position.width) -and $b.y -ge $_.position.y -and ($b.y + $b.height) -le ($_.position.y + 40) })
+                $frame.Count | Should -Be 1 -Because "$($btn.name) sits in one frame's title strip"
+                $b.z | Should -BeGreaterThan $frame[0].position.z -Because $btn.name
+                @($frame[0].visual.visualContainerObjects.title)[0].properties.show.expr.Literal.Value | Should -Be 'true' -Because $frame[0].name
+                # Same padding as the theme gives every other visual (regression: the frame's title sat flush left).
+                $pad = @($frame[0].visual.visualContainerObjects.padding)[0].properties
+                $themePad = @($LightTheme.visualStyles.'*'.'*'.padding)[0]
+                foreach ($side in 'top', 'bottom', 'left', 'right') {
+                    $pad.$side.expr.Literal.Value | Should -Be ('{0}D' -f $themePad.$side) -Because "$($frame[0].name) $side padding"
+                }
+                $table = @($tables | Where-Object { $_.name -eq ($frame[0].name -replace 'Frame$') })
+                $table.Count | Should -Be 1 -Because "$($frame[0].name) frames a table"
+                @($table[0].visual.visualContainerObjects.title)[0].properties.show.expr.Literal.Value | Should -Be 'false' -Because $table[0].name
+                $table[0].position.y | Should -BeGreaterOrEqual ($frame[0].position.y + 40) -Because $table[0].name
+            }
+        }
+    }
+
+    It 'writes each tile as a count and a share in brackets, 0 (0%) when empty' {
+        $fact = [IO.File]::ReadAllText((Join-Path $Model 'tables/Results.tmdl'))
+        $fact | Should -Match ([regex]::Escape('" (" & FORMAT(COALESCE([% of checks], 0), "0%") & ")"'))
+    }
+
+    It 'shows Finding detail headings on the band and its facts whole (regression: a white card hid the heading, and fact values were cut off)' {
+        $heading = @($DesignVisuals | ForEach-Object Doc | Where-Object name -eq 'DetailHeading')[0]
+        @($heading.visual.objects.fillCustom)[0].properties.show.expr.Literal.Value | Should -Be 'false'
+        $facts = @($DesignVisuals | ForEach-Object Doc | Where-Object name -eq 'DetailFacts')[0]
+        $facts.position.height | Should -BeGreaterOrEqual 100
+        [double](@($facts.visual.objects.value)[0].properties.fontSize.expr.Literal.Value.TrimEnd('D')) | Should -BeLessOrEqual 16
+    }
+
+    It 'leaves the Findings ring visible around its total (regression: a white card covered the ring)' {
+        $total = @($DesignVisuals | ForEach-Object Doc | Where-Object name -eq 'FindingsDonutTotal')[0]
+        @($total.visual.objects.fillCustom)[0].properties.show.expr.Literal.Value | Should -Be 'false'
+        $total.position.width | Should -BeLessOrEqual 140
+        $total.position.height | Should -BeLessOrEqual 96
+        # Big enough for the number and its label (regression: the label was cut off).
+        $total.position.height | Should -BeGreaterOrEqual 72
+    }
+
+    It 'gives the band on kept pages room for a title and a two-line standfirst (regression: the standfirst was cut off)' {
+        $kept = @($DesignVisuals | ForEach-Object Doc | Where-Object { $_.name -like '*Band' -and $_.name -ne 'DetailBand' -and $_.position.height -lt 160 })
+        $kept.Count | Should -BeGreaterThan 0
+        foreach ($band in $kept) { $band.position.height | Should -BeGreaterOrEqual 96 -Because $band.name }
+    }
+
+    It 'spells out the status letters in the grid title' {
+        $grid = @($DesignVisuals | ForEach-Object Doc | Where-Object name -eq 'TrendsGrid')[0]
+        @($grid.visual.visualContainerObjects.title)[0].properties.text.expr.Literal.Value | Should -Be "'Each check, run by run: Fail (F), Warn (W), Pass (P), Skipped (S), Error (E)'"
+    }
+
+    It 'fits the Data not collected title (regression: it was cut off)' {
+        $ds = @($DesignVisuals | ForEach-Object Doc | Where-Object name -eq 'FindingsDatasets')[0]
+        @($ds.visual.visualContainerObjects.title)[0].properties.text.expr.Literal.Value | Should -Be "'Data not collected'"
+        @($ds.visual.visualContainerObjects.subTitle)[0].properties.text.expr.Literal.Value | Should -Be "'The checks that need it are Skipped'"
     }
 
     It 'shows status tiles, a reset tile and synced slicers on <_>' -ForEach @('Overview', 'Findings') {

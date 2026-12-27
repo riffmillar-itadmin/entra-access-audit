@@ -3,10 +3,10 @@
   "name": "OverviewAreaSlicer",
   "position": {
     "x": 540,
-    "y": 64,
+    "y": 168,
     "z": 2200,
     "width": 266,
-    "height": 56,
+    "height": 52,
     "tabOrder": 2200
   },
   "visual": {

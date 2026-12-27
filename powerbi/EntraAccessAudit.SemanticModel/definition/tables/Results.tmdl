@@ -68,8 +68,13 @@ table Results
 		isHidden
 		lineageTag: eab652e6-c646-5728-8a1d-10258325891d
 
-	/// The count and share a status tile shows.
-	measure 'Tile value' = FORMAT([Result count], "0") & "  " & FORMAT([% of checks], "0%")
+	/// A status tile's fill: the bright colour, which sits on the navy title band in either theme.
+	measure 'Tile colour' = SELECTEDVALUE('Status'[Dark])
+		isHidden
+		lineageTag: c59dc2cd-0d53-5ea1-966e-f1612936c1cb
+
+	/// The count and share a status tile shows, such as 21 (38%); a status with no results shows 0 (0%).
+	measure 'Tile value' = FORMAT([Result count], "0") & " (" & FORMAT(COALESCE([% of checks], 0), "0%") & ")"
 		isHidden
 		lineageTag: db887e2e-b980-588c-b3f7-327b58c41335
 
@@ -82,7 +87,7 @@ table Results
 			    INT(ISFILTERED('Results'[Severity])) +
 			    INT(ISFILTERED('Runs'[TenantId])) +
 			    INT(ISFILTERED('Runs'[RunDate]))
-			RETURN IF(n > 0, UNICHAR(8634) & " Reset filters")
+			RETURN IF(n > 0, UNICHAR(8634) & " Show all")
 		lineageTag: 2fa6215f-2a03-5f19-8405-944360f257c1
 
 	/// The reset tile's text. A button with blank text shows its default label, so a no-break space stands in.
@@ -90,14 +95,12 @@ table Results
 		isHidden
 		lineageTag: 81c686c9-d7b8-52af-8626-590cb547af79
 
-	/// The reset tile takes the page colour, and so disappears, when nothing is filtered.
-	measure 'Reset fill' =
-			VAR isDark = SELECTEDVALUE('Report mode'[Mode], "Light") = "Dark"
-			RETURN IF(ISBLANK([Filter summary]), IF(isDark, "#18191d", "#eceef1"), IF(isDark, "#eceef1", "#15171b"))
+	/// The reset tile takes the title band's colour, and so disappears, when nothing is filtered.
+	measure 'Reset fill' = IF(ISBLANK([Filter summary]), "#003b6f", "#ffffff")
 		isHidden
 		lineageTag: f57fc4dd-a3f5-5afc-8fcb-60d6dab4b279
 
-	measure 'Reset text colour' = IF(SELECTEDVALUE('Report mode'[Mode], "Light") = "Dark", "#18191d", "#ffffff")
+	measure 'Reset text colour' = "#003b6f"
 		isHidden
 		lineageTag: d09851e5-7ac2-504c-b7ec-97ef881021ef
 

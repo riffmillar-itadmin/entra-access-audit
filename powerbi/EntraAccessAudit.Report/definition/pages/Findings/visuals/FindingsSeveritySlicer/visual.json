@@ -3,10 +3,10 @@
   "name": "FindingsSeveritySlicer",
   "position": {
     "x": 818,
-    "y": 64,
+    "y": 168,
     "z": 2300,
     "width": 200,
-    "height": 56,
+    "height": 52,
     "tabOrder": 2300
   },
   "visual": {

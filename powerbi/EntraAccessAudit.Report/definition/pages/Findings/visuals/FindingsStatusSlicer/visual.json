@@ -3,10 +3,10 @@
   "name": "FindingsStatusSlicer",
   "position": {
     "x": 1030,
-    "y": 64,
+    "y": 168,
     "z": 2400,
     "width": 234,
-    "height": 56,
+    "height": 52,
     "tabOrder": 2400
   },
   "visual": {

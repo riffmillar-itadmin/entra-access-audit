@@ -68,10 +68,10 @@ table Status
 				DATATABLE(
 					"Status", STRING, "Sort", INTEGER, "Light", STRING, "Dark", STRING,
 					{
-						{ "Fail", 1, "#cf222e", "#ff7b72" },
-						{ "Warn", 2, "#8a5c00", "#f0b13c" },
-						{ "Error", 3, "#8250df", "#c3a3ff" },
-						{ "Pass", 4, "#1a7f37", "#5cd08a" },
-						{ "Skipped", 5, "#575e69", "#a3a8b0" }
+						{ "Fail", 1, "#c41d55", "#ff8fb0" },
+						{ "Warn", 2, "#7a4f00", "#ffc247" },
+						{ "Error", 3, "#6535d0", "#bca3ff" },
+						{ "Pass", 4, "#08745a", "#3ddba6" },
+						{ "Skipped", 5, "#56657a", "#aebccb" }
 					}
 				)

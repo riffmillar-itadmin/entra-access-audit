@@ -146,7 +146,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Data not collected: the checks that need it are Skipped'"
+                  "Value": "'Data not collected'"
                 }
               }
             }
@@ -160,6 +160,26 @@
               "expr": {
                 "Literal": {
                   "Value": "'Table of the data each latest run could not collect, and why.'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "subTitle": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'The checks that need it are Skipped'"
                 }
               }
             }
