@@ -234,6 +234,9 @@
                        colours, shared with the HTML report.
     1.6.1  2026-12-27  The Release carries the dark template too,
                        EntraAccessAudit-Dark.pbit. No code changes.
+    1.6.2  2026-12-27  README screenshot of the HTML report retaken from
+                       the current version: 55 checks and the filter
+                       tiles. No code changes.
 #>
 
 [CmdletBinding()]
@@ -250,7 +253,7 @@ param(
 
 Set-StrictMode -Version Latest
 
-$EntraAccessAuditVersion = '1.6.1'
+$EntraAccessAuditVersion = '1.6.2'
 $SnapshotSchemaVersion = 10
 
 # The delegated scopes the collector asks for. All read-only.
