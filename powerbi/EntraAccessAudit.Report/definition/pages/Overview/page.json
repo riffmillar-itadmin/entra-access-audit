@@ -80,6 +80,21 @@
       "source": "OverviewPassRate",
       "target": "OverviewStatusTiles",
       "type": "NoFilter"
+    },
+    {
+      "source": "OverviewByArea",
+      "target": "OverviewPassRate",
+      "type": "NoFilter"
+    },
+    {
+      "source": "OverviewHosts",
+      "target": "OverviewPassRate",
+      "type": "NoFilter"
+    },
+    {
+      "source": "OverviewNotPassing",
+      "target": "OverviewPassRate",
+      "type": "NoFilter"
     }
   ]
 }

@@ -212,7 +212,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Findings, latest run'"
+                  "Value": "'Findings, latest run or the run chosen'"
                 }
               }
             }
@@ -238,58 +238,53 @@
   "filterConfig": {
     "filters": [
       {
-        "name": "EvidenceLatest",
+        "name": "EvidenceRun",
         "field": {
-          "Column": {
+          "Measure": {
             "Expression": {
               "SourceRef": {
-                "Entity": "Runs"
+                "Entity": "Findings"
               }
             },
-            "Property": "IsLatest"
+            "Property": "In evidence"
           }
         },
-        "type": "Categorical",
+        "type": "Advanced",
+        "howCreated": "User",
         "filter": {
           "Version": 2,
           "From": [
             {
-              "Name": "r",
-              "Entity": "Runs",
+              "Name": "m",
+              "Entity": "Findings",
               "Type": 0
             }
           ],
           "Where": [
             {
               "Condition": {
-                "In": {
-                  "Expressions": [
-                    {
-                      "Column": {
-                        "Expression": {
-                          "SourceRef": {
-                            "Source": "r"
-                          }
-                        },
-                        "Property": "IsLatest"
-                      }
-                    }
-                  ],
-                  "Values": [
-                    [
-                      {
-                        "Literal": {
-                          "Value": "true"
+                "Comparison": {
+                  "ComparisonKind": 0,
+                  "Left": {
+                    "Measure": {
+                      "Expression": {
+                        "SourceRef": {
+                          "Source": "m"
                         }
-                      }
-                    ]
-                  ]
+                      },
+                      "Property": "In evidence"
+                    }
+                  },
+                  "Right": {
+                    "Literal": {
+                      "Value": "1L"
+                    }
+                  }
                 }
               }
             }
           ]
         },
-        "howCreated": "User",
         "isHiddenInViewMode": true,
         "isLockedInViewMode": true
       }

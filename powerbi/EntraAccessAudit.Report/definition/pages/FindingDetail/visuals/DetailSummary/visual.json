@@ -243,7 +243,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Result, latest run of each tenant'"
+                  "Value": "'Result, latest run or the run chosen'"
                 }
               }
             }
@@ -269,58 +269,53 @@
   "filterConfig": {
     "filters": [
       {
-        "name": "SummaryLatest",
+        "name": "SummaryRun",
         "field": {
-          "Column": {
+          "Measure": {
             "Expression": {
               "SourceRef": {
-                "Entity": "Runs"
+                "Entity": "Results"
               }
             },
-            "Property": "IsLatest"
+            "Property": "In summary"
           }
         },
-        "type": "Categorical",
+        "type": "Advanced",
+        "howCreated": "User",
         "filter": {
           "Version": 2,
           "From": [
             {
-              "Name": "r",
-              "Entity": "Runs",
+              "Name": "m",
+              "Entity": "Results",
               "Type": 0
             }
           ],
           "Where": [
             {
               "Condition": {
-                "In": {
-                  "Expressions": [
-                    {
-                      "Column": {
-                        "Expression": {
-                          "SourceRef": {
-                            "Source": "r"
-                          }
-                        },
-                        "Property": "IsLatest"
-                      }
-                    }
-                  ],
-                  "Values": [
-                    [
-                      {
-                        "Literal": {
-                          "Value": "true"
+                "Comparison": {
+                  "ComparisonKind": 0,
+                  "Left": {
+                    "Measure": {
+                      "Expression": {
+                        "SourceRef": {
+                          "Source": "m"
                         }
-                      }
-                    ]
-                  ]
+                      },
+                      "Property": "In summary"
+                    }
+                  },
+                  "Right": {
+                    "Literal": {
+                      "Value": "1L"
+                    }
+                  }
                 }
               }
             }
           ]
         },
-        "howCreated": "User",
         "isHiddenInViewMode": true,
         "isLockedInViewMode": true
       }

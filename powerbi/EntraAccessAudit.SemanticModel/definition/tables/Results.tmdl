@@ -173,6 +173,15 @@ table Results
 		isHidden
 		lineageTag: 75767cc7-4dd1-5a38-8980-42615f39dbce
 
+	/// 1 for each tenant's latest run, or for the run chosen in the history on Finding detail. A visual filter, never a column.
+	measure 'In summary' =
+			VAR chosen = ISFILTERED(Runs[CollectedUtc])
+			VAR toShow = IF(chosen, COUNTROWS(Results), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE())))
+			RETURN IF(toShow > 0, 1)
+		formatString: 0
+		isHidden
+		lineageTag: cffb612e-da3b-5564-80f1-fcda8b0dc544
+
 	column ResultKey
 		dataType: string
 		isHidden

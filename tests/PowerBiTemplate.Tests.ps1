@@ -779,6 +779,35 @@ Describe 'Power BI design' {
         }
     }
 
+    It 'keeps every run in the pass rate when a latest-only visual is clicked (regression: a row click cut the trend to one or two dates)' {
+        $overview = Read-JsonFile (Join-Path $Report 'pages/Overview/page.json')
+        foreach ($source in 'OverviewByArea', 'OverviewHosts', 'OverviewNotPassing') {
+            @($overview.visualInteractions | Where-Object { $_.source -eq $source -and $_.target -eq 'OverviewPassRate' -and $_.type -eq 'NoFilter' }).Count |
+                Should -Be 1 -Because $source
+        }
+    }
+
+    It 'shows the findings and result of the run chosen in Finding detail''s history (regression: an older run left them empty)' {
+        $findings = [IO.File]::ReadAllText((Join-Path $Model 'tables/Findings.tmdl'))
+        $fact = [IO.File]::ReadAllText((Join-Path $Model 'tables/Results.tmdl'))
+        foreach ($t in $findings, $fact) { $t | Should -Match ([regex]::Escape('ISFILTERED(Runs[CollectedUtc])')) }
+        $byName = @{}
+        foreach ($v in @($DesignVisuals | Where-Object Page -eq 'FindingDetail')) { $byName[$v.Doc.name] = $v.Doc }
+        $byName['DetailHistory'].visual.query.queryState.Values.projections.queryRef | Should -Contain 'Runs.CollectedUtc'
+        foreach ($pair in @(@('DetailEvidence', 'In evidence'), @('DetailSummary', 'In summary'))) {
+            $doc = $byName[$pair[0]]
+            $doc.visual.query.queryState.Values.projections.queryRef | Should -Not -Contain 'Runs.CollectedUtc'
+            $filters = @($doc.filterConfig.filters.field)
+            @($filters | ForEach-Object { if ($_.PSObject.Properties['Column']) { $_.Column.Property } }) | Should -Not -Contain 'IsLatest' -Because $pair[0]
+            @($filters | ForEach-Object { if ($_.PSObject.Properties['Measure']) { $_.Measure.Property } }) | Should -Contain $pair[1] -Because $pair[0]
+        }
+        $detail = Read-JsonFile (Join-Path $Report 'pages/FindingDetail/page.json')
+        foreach ($pair in @('DetailHistory>DetailFacts', 'DetailEvidence>DetailFacts', 'DetailEvidence>DetailHistory', 'DetailSummary>DetailFacts', 'DetailSummary>DetailHistory')) {
+            $a, $z = $pair -split '>'
+            @($detail.visualInteractions | Where-Object { $_.source -eq $a -and $_.target -eq $z -and $_.type -eq 'NoFilter' }).Count | Should -Be 1 -Because $pair
+        }
+    }
+
     It 'shows every run in Finding detail, not only the filters of the table it came from (regression: the history showed one run)' {
         (Read-JsonFile (Join-Path $Report 'pages/FindingDetail/page.json')).pageBinding.acceptsFilterContext | Should -Be 'None'
     }

@@ -242,6 +242,11 @@
                        empty the lists and charts; a pass rate click
                        leaves Overview alone; Finding detail shows every
                        run; tables fit; white area bar counts.
+    1.6.4  2026-12-28  Power BI: a click on a latest-only Overview visual
+                       no longer cuts the pass rate to one or two dates.
+                       Finding detail shows the findings and result of
+                       the run chosen in its history. README Power BI
+                       screenshot retaken.
 #>
 
 [CmdletBinding()]
@@ -258,7 +263,7 @@ param(
 
 Set-StrictMode -Version Latest
 
-$EntraAccessAuditVersion = '1.6.3'
+$EntraAccessAuditVersion = '1.6.4'
 $SnapshotSchemaVersion = 10
 
 # The delegated scopes the collector asks for. All read-only.

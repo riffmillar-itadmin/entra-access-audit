@@ -6,6 +6,15 @@ table Findings
 		formatString: 0
 		lineageTag: 612404a5-231c-5026-8362-9f52611103ce
 
+	/// 1 for each tenant's latest run, or for the run chosen in the history on Finding detail. A visual filter, never a column.
+	measure 'In evidence' =
+			VAR chosen = ISFILTERED(Runs[CollectedUtc])
+			VAR toShow = IF(chosen, COUNTROWS(Findings), CALCULATE(COUNTROWS(Findings), KEEPFILTERS(Runs[IsLatest] = TRUE())))
+			RETURN IF(toShow > 0, 1)
+		formatString: 0
+		isHidden
+		lineageTag: 2fd0071e-6c00-5436-8951-73b5de1896d2
+
 	column ResultKey
 		dataType: string
 		isHidden
