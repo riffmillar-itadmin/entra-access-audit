@@ -23,12 +23,12 @@
                       "Entity": "Results"
                     }
                   },
-                  "Property": "Fail checks"
+                  "Property": "Checks to chart"
                 }
               },
-              "queryRef": "Results.Fail checks",
-              "nativeQueryRef": "Fail checks",
-              "displayName": "\u2715 Fail"
+              "queryRef": "Results.Checks to chart",
+              "nativeQueryRef": "Checks to chart",
+              "displayName": "Checks"
             }
           ]
         }
@@ -202,7 +202,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Total Fail results, latest only.'"
+                  "Value": "'Total Fail results, or results with the statuses chosen, latest only.'"
                 }
               }
             }

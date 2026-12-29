@@ -67,11 +67,12 @@
                       "Entity": "Results"
                     }
                   },
-                  "Property": "Tenants not passing"
+                  "Property": "Tenants with result"
                 }
               },
-              "queryRef": "Results.Tenants not passing",
-              "nativeQueryRef": "Tenants"
+              "queryRef": "Results.Tenants with result",
+              "nativeQueryRef": "Tenants with result",
+              "displayName": "Tenants"
             }
           ]
         }
@@ -137,6 +138,17 @@
             ],
             "metadata": "Status.Label"
           }
+        },
+        {
+          "properties": {
+            "wordWrap": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            }
+          }
         }
       ],
       "columnHeaders": [
@@ -146,6 +158,17 @@
               "expr": {
                 "Literal": {
                   "Value": "11D"
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "wordWrap": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
                 }
               }
             }
@@ -164,6 +187,64 @@
             }
           }
         }
+      ],
+      "columnWidth": [
+        {
+          "properties": {
+            "value": {
+              "expr": {
+                "Literal": {
+                  "Value": "68D"
+                }
+              }
+            }
+          },
+          "selector": {
+            "metadata": "Status.Label"
+          }
+        },
+        {
+          "properties": {
+            "value": {
+              "expr": {
+                "Literal": {
+                  "Value": "74D"
+                }
+              }
+            }
+          },
+          "selector": {
+            "metadata": "Results.CheckId"
+          }
+        },
+        {
+          "properties": {
+            "value": {
+              "expr": {
+                "Literal": {
+                  "Value": "356D"
+                }
+              }
+            }
+          },
+          "selector": {
+            "metadata": "Results.Title"
+          }
+        },
+        {
+          "properties": {
+            "value": {
+              "expr": {
+                "Literal": {
+                  "Value": "72D"
+                }
+              }
+            }
+          },
+          "selector": {
+            "metadata": "Results.Tenants with result"
+          }
+        }
       ]
     },
     "visualContainerObjects": {
@@ -173,7 +254,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'High-severity checks that are Fail, Warn or Error on the latest runs. Drill through to Finding detail.'"
+                  "Value": "'High-severity checks that are Fail, Warn or Error on the latest runs, or every check with the statuses chosen. Drill through to Finding detail.'"
                 }
               }
             }
@@ -281,23 +362,24 @@
         "isLockedInViewMode": true
       },
       {
-        "name": "NotPassingStates",
+        "name": "FirstList",
         "field": {
-          "Column": {
+          "Measure": {
             "Expression": {
               "SourceRef": {
                 "Entity": "Results"
               }
             },
-            "Property": "Status"
+            "Property": "In first list"
           }
         },
-        "type": "Categorical",
+        "type": "Advanced",
+        "howCreated": "User",
         "filter": {
           "Version": 2,
           "From": [
             {
-              "Name": "r",
+              "Name": "m",
               "Entity": "Results",
               "Type": 0
             }
@@ -305,104 +387,28 @@
           "Where": [
             {
               "Condition": {
-                "In": {
-                  "Expressions": [
-                    {
-                      "Column": {
-                        "Expression": {
-                          "SourceRef": {
-                            "Source": "r"
-                          }
-                        },
-                        "Property": "Status"
-                      }
+                "Comparison": {
+                  "ComparisonKind": 0,
+                  "Left": {
+                    "Measure": {
+                      "Expression": {
+                        "SourceRef": {
+                          "Source": "m"
+                        }
+                      },
+                      "Property": "In first list"
                     }
-                  ],
-                  "Values": [
-                    [
-                      {
-                        "Literal": {
-                          "Value": "'Fail'"
-                        }
-                      }
-                    ],
-                    [
-                      {
-                        "Literal": {
-                          "Value": "'Warn'"
-                        }
-                      }
-                    ],
-                    [
-                      {
-                        "Literal": {
-                          "Value": "'Error'"
-                        }
-                      }
-                    ]
-                  ]
+                  },
+                  "Right": {
+                    "Literal": {
+                      "Value": "1L"
+                    }
+                  }
                 }
               }
             }
           ]
         },
-        "howCreated": "User",
-        "isHiddenInViewMode": true,
-        "isLockedInViewMode": true
-      },
-      {
-        "name": "NotPassingHigh",
-        "field": {
-          "Column": {
-            "Expression": {
-              "SourceRef": {
-                "Entity": "Results"
-              }
-            },
-            "Property": "Severity"
-          }
-        },
-        "type": "Categorical",
-        "filter": {
-          "Version": 2,
-          "From": [
-            {
-              "Name": "r",
-              "Entity": "Results",
-              "Type": 0
-            }
-          ],
-          "Where": [
-            {
-              "Condition": {
-                "In": {
-                  "Expressions": [
-                    {
-                      "Column": {
-                        "Expression": {
-                          "SourceRef": {
-                            "Source": "r"
-                          }
-                        },
-                        "Property": "Severity"
-                      }
-                    }
-                  ],
-                  "Values": [
-                    [
-                      {
-                        "Literal": {
-                          "Value": "'High'"
-                        }
-                      }
-                    ]
-                  ]
-                }
-              }
-            }
-          ]
-        },
-        "howCreated": "User",
         "isHiddenInViewMode": true,
         "isLockedInViewMode": true
       }

@@ -53,11 +53,12 @@
                       "Entity": "Results"
                     }
                   },
-                  "Property": "Tenants not passing"
+                  "Property": "Tenants not passing (0 if none)"
                 }
               },
-              "queryRef": "Results.Tenants not passing",
-              "nativeQueryRef": "Tenants not passing"
+              "queryRef": "Results.Tenants not passing (0 if none)",
+              "nativeQueryRef": "Tenants not passing",
+              "displayName": "Tenants not passing"
             },
             {
               "field": {

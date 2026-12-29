@@ -237,6 +237,11 @@
     1.6.2  2026-12-27  README screenshot of the HTML report retaken from
                        the current version: 55 checks and the filter
                        tiles. No code changes.
+    1.6.3  2026-12-28  Power BI template fixes: status tiles count the
+                       latest runs only; Pass and Skipped tiles no longer
+                       empty the lists and charts; a pass rate click
+                       leaves Overview alone; Finding detail shows every
+                       run; tables fit; white area bar counts.
 #>
 
 [CmdletBinding()]
@@ -253,7 +258,7 @@ param(
 
 Set-StrictMode -Version Latest
 
-$EntraAccessAuditVersion = '1.6.2'
+$EntraAccessAuditVersion = '1.6.3'
 $SnapshotSchemaVersion = 10
 
 # The delegated scopes the collector asks for. All read-only.

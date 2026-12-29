@@ -217,7 +217,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Table of checks that are Fail, Warn, Error on the latest runs. Select a row, then Drill through, for its evidence.'"
+                  "Value": "'Table of checks that are Fail, Warn or Error on the latest runs, or have the statuses chosen. Select a row, then Finding detail, for its evidence.'"
                 }
               }
             }
@@ -325,23 +325,24 @@
         "isLockedInViewMode": true
       },
       {
-        "name": "ActStates",
+        "name": "StatusList",
         "field": {
-          "Column": {
+          "Measure": {
             "Expression": {
               "SourceRef": {
                 "Entity": "Results"
               }
             },
-            "Property": "Status"
+            "Property": "In status list"
           }
         },
-        "type": "Categorical",
+        "type": "Advanced",
+        "howCreated": "User",
         "filter": {
           "Version": 2,
           "From": [
             {
-              "Name": "r",
+              "Name": "m",
               "Entity": "Results",
               "Type": 0
             }
@@ -349,48 +350,28 @@
           "Where": [
             {
               "Condition": {
-                "In": {
-                  "Expressions": [
-                    {
-                      "Column": {
-                        "Expression": {
-                          "SourceRef": {
-                            "Source": "r"
-                          }
-                        },
-                        "Property": "Status"
-                      }
+                "Comparison": {
+                  "ComparisonKind": 0,
+                  "Left": {
+                    "Measure": {
+                      "Expression": {
+                        "SourceRef": {
+                          "Source": "m"
+                        }
+                      },
+                      "Property": "In status list"
                     }
-                  ],
-                  "Values": [
-                    [
-                      {
-                        "Literal": {
-                          "Value": "'Fail'"
-                        }
-                      }
-                    ],
-                    [
-                      {
-                        "Literal": {
-                          "Value": "'Warn'"
-                        }
-                      }
-                    ],
-                    [
-                      {
-                        "Literal": {
-                          "Value": "'Error'"
-                        }
-                      }
-                    ]
-                  ]
+                  },
+                  "Right": {
+                    "Literal": {
+                      "Value": "1L"
+                    }
+                  }
                 }
               }
             }
           ]
         },
-        "howCreated": "User",
         "isHiddenInViewMode": true,
         "isLockedInViewMode": true
       }

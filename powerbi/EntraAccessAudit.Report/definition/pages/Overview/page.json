@@ -15,6 +15,71 @@
       "source": "OverviewStatusSlicer",
       "target": "OverviewPassRate",
       "type": "NoFilter"
+    },
+    {
+      "source": "OverviewPassRate",
+      "target": "OverviewAreaSlicer",
+      "type": "NoFilter"
+    },
+    {
+      "source": "OverviewPassRate",
+      "target": "OverviewByArea",
+      "type": "NoFilter"
+    },
+    {
+      "source": "OverviewPassRate",
+      "target": "OverviewClearSlicers",
+      "type": "NoFilter"
+    },
+    {
+      "source": "OverviewPassRate",
+      "target": "OverviewDateSlicer",
+      "type": "NoFilter"
+    },
+    {
+      "source": "OverviewPassRate",
+      "target": "OverviewFailsOnly",
+      "type": "NoFilter"
+    },
+    {
+      "source": "OverviewPassRate",
+      "target": "OverviewFindingDrill",
+      "type": "NoFilter"
+    },
+    {
+      "source": "OverviewPassRate",
+      "target": "OverviewHostSlicer",
+      "type": "NoFilter"
+    },
+    {
+      "source": "OverviewPassRate",
+      "target": "OverviewHosts",
+      "type": "NoFilter"
+    },
+    {
+      "source": "OverviewPassRate",
+      "target": "OverviewNotPassing",
+      "type": "NoFilter"
+    },
+    {
+      "source": "OverviewPassRate",
+      "target": "OverviewResetTile",
+      "type": "NoFilter"
+    },
+    {
+      "source": "OverviewPassRate",
+      "target": "OverviewSeveritySlicer",
+      "type": "NoFilter"
+    },
+    {
+      "source": "OverviewPassRate",
+      "target": "OverviewStatusSlicer",
+      "type": "NoFilter"
+    },
+    {
+      "source": "OverviewPassRate",
+      "target": "OverviewStatusTiles",
+      "type": "NoFilter"
     }
   ]
 }
