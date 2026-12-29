@@ -26,13 +26,13 @@ table Results
 	measure 'Status code' = SWITCH(SELECTEDVALUE(Results[Status]), "Fail", "F", "Warn", "W", "Pass", "P", "Skipped", "S", "Error", "E")
 		lineageTag: f8fb4898-093d-5438-8234-f1cb7d103bff
 
-	/// Results in context; 0 rather than blank, so every status tile shows.
-	measure 'Result count' = COUNTROWS(Results) + 0
+	/// Results in each tenant's latest run; 0 rather than blank, so every status tile shows.
+	measure 'Result count' = CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE())) + 0
 		formatString: 0
 		lineageTag: b995c6ce-d4ca-5025-ab5a-d8c4e23a2eb2
 
-	/// Share of the results in context that have this status.
-	measure '% of checks' = DIVIDE(COUNTROWS(Results), CALCULATE(COUNTROWS(Results), ALL('Status')))
+	/// Share of the results in each tenant's latest run that have this status.
+	measure '% of checks' = DIVIDE(CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE())), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), ALL('Status')))
 		formatString: 0%
 		lineageTag: f88ada99-7df0-567a-bca3-c5e1cb6ef029
 
@@ -119,10 +119,59 @@ table Results
 		formatString: yyyy-mm-dd
 		lineageTag: e5e453ba-30f3-5bf5-b857-62acbb4faa1a
 
-	/// Runs in context where the check is Fail, Warn or Error.
-	measure 'Tenants not passing' = CALCULATE(DISTINCTCOUNT(Results[RunKey]), Results[Status] IN { "Fail", "Warn", "Error" }) + 0
+	/// Tenants where the check is Fail, Warn or Error; blank for none, so a table lists only what occurs.
+	measure 'Tenants not passing' = CALCULATE(DISTINCTCOUNT(Results[RunKey]), Results[Status] IN { "Fail", "Warn", "Error" })
 		formatString: 0
 		lineageTag: f14339df-3b8e-5c67-9479-e694793e62b4
+
+	/// The same count for a card, which shows 0.
+	measure 'Tenants not passing (0 if none)' = [Tenants not passing] + 0
+		formatString: 0
+		lineageTag: 1706c4d0-a231-50bc-8a80-c2090c649d3e
+
+	/// Pass results once a status is chosen; blank until then, so a chart opens on what to act on.
+	measure 'Pass checks if chosen' =
+			VAR chosen = COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status'))
+			RETURN IF(chosen, [Pass checks])
+		formatString: 0
+		lineageTag: f25b8c12-43f8-5e97-9729-2fccd423c6c3
+
+	/// Skipped results once a status is chosen; blank until then, so a chart opens on what to act on.
+	measure 'Skipped checks if chosen' =
+			VAR chosen = COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status'))
+			RETURN IF(chosen, [Skipped checks])
+		formatString: 0
+		lineageTag: bd96ffc4-60b5-5c87-a5eb-1efe2085838e
+
+	/// Fail results, or those with the statuses chosen.
+	measure 'Checks to chart' =
+			VAR chosen = COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status'))
+			RETURN IF(chosen, COUNTROWS(Results), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Results[Status] IN { "Fail" }))) + 0
+		formatString: 0
+		lineageTag: fe7c867e-c7fe-503c-8150-51a1879eea3f
+
+	/// Tenants with the check and status in context; blank for none.
+	measure 'Tenants with result' = DISTINCTCOUNT(Results[RunKey])
+		formatString: 0
+		lineageTag: c40593e9-013e-54dd-936b-d232dde54970
+
+	/// 1 for Fail, Warn and Error, or for the statuses chosen. A visual filter, never a column: it reads the slicers.
+	measure 'In status list' =
+			VAR chosen = COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status'))
+			VAR toShow = IF(chosen, COUNTROWS(Results), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Results[Status] IN { "Fail", "Warn", "Error" })))
+			RETURN IF(toShow > 0, 1)
+		formatString: 0
+		isHidden
+		lineageTag: 4bee4374-fb55-53c5-84e4-e7b271bc0328
+
+	/// 1 for high-severity Fail, Warn and Error, or for every check with the statuses chosen. A visual filter, never a column.
+	measure 'In first list' =
+			VAR chosen = COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status'))
+			VAR toShow = IF(chosen, COUNTROWS(Results), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Results[Status] IN { "Fail", "Warn", "Error" }), KEEPFILTERS(Results[Severity] = "High")))
+			RETURN IF(toShow > 0, 1)
+		formatString: 0
+		isHidden
+		lineageTag: 75767cc7-4dd1-5a38-8980-42615f39dbce
 
 	column ResultKey
 		dataType: string

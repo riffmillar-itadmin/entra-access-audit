@@ -1,5 +1,7 @@
 # Entra access audit
 
+[![Mentioned in Awesome PowerShell Modules](https://awesome.re/mentioned-badge.svg)](https://github.com/markwragg/awesome-powershell-modules#readme)
+
 A read-only PowerShell audit of who can get into a Microsoft Entra ID tenant,
 and how. It reads the tenant through Microsoft Graph and reports on eight areas:
 
@@ -374,9 +376,12 @@ The template has three pages, plus Finding detail to drill through to:
   a button; a click is enough in the service). Slicers for run date, tenant,
   area, severity and result sit under the title band and carry over to Findings. Below:
   the pass rate by run date (Pass out of Pass, Fail, Warn and Error, across
-  every run, not only the latest), open checks by area, a row per tenant with
-  its age, version, Fail, Warn and Error counts and flags (Stale, Errors,
-  datasets not collected), and the high-severity checks not passing.
+  every run, not only the latest; a click on a point leaves the rest of the
+  page alone), open checks by area, a row per tenant with its age, version,
+  Fail, Warn and Error counts and flags (Stale, Errors, datasets not
+  collected), and the high-severity checks not passing. Choose a status tile,
+  Pass or Skipped included, and the chart and the list show the checks with
+  that status instead.
   **Fails only** sets the Status slicer and tiles to Fail; **Reset filters**
   clears the slicers.
 - **Trends.** Pick a tenant. Fail, Warn, Skipped and Error for each run in the
@@ -386,7 +391,8 @@ The template has three pages, plus Finding detail to drill through to:
   shows which checks changed.
 - **Findings.** The same slicers and tiles, failing checks by area, the data
   each run couldn't collect and why, and every check to act on (Fail, Warn or
-  Error) in the latest runs, worst severity first. Select a row and choose
+  Error) in the latest runs, worst severity first. A status tile switches the
+  ring and the list to the checks with that status. Select a row and choose
   **Finding detail ›** for its Finding detail: the check's result and summary on
   each tenant's latest run, the accounts, apps, policies or settings it named,
   and its result in every run.
@@ -495,6 +501,7 @@ tests and I decide what ships.
 
 | Version | Date | Changes |
 | --- | --- | --- |
+| 1.6.3 | 2026-12-28 | Power BI template fixes. The status tiles count each tenant's latest run, not every run. Choosing the Pass or Skipped tile no longer empties the Overview and Findings lists and charts: they show the checks with the statuses chosen. A click on a pass rate point no longer filters the rest of Overview. Finding detail shows the check's result in every run, not only the run of the row it was opened from. Checks to see first lists only checks that occur in a tenant. Tables fit their cards without scrolling sideways, and the area bar counts are white inside the bars. Regression tests for each. The README shows the Awesome PowerShell Modules badge. No audit changes. |
 | 1.6.2 | 2026-12-27 | The README screenshot of the HTML report is retaken from the current version, so it shows all 55 checks and the result tiles that filter them. No audit changes. |
 | 1.6.1 | 2026-12-27 | The Release carries the dark template, `EntraAccessAudit-Dark.pbit`, beside the light one. No audit changes. |
 | 1.6.0 | 2026-12-27 | The Power BI template has a new look, shared by the audit tools. Every page opens with a navy title band: the title in white over a short line saying what the page reads, the page tabs and the Fails only and Reset filters buttons as pills, and on Overview and Findings the status tiles, each filled with its own bright colour. The slicers sit under the band. Cards have rounded corners, a thin border and a tinted title strip, and big numbers are bold. The status colours change with it (Fail crimson, Warn amber, Error violet, Pass green, Skipped slate), still at least 4.5:1 on cards and rows in both themes, and the HTML report uses the same ones. No audit changes. |

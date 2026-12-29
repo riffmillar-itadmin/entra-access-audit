@@ -42,7 +42,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'High severity, not passing'"
+                  "Value": "'Checks to see first'"
                 }
               }
             }
@@ -135,7 +135,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Select a check, then Finding detail \u203a'"
+                  "Value": "'High severity, not passing; or every check with the status chosen'"
                 }
               }
             }

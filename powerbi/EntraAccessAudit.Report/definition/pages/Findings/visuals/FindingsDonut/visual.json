@@ -43,12 +43,12 @@
                       "Entity": "Results"
                     }
                   },
-                  "Property": "Fail checks"
+                  "Property": "Checks to chart"
                 }
               },
-              "queryRef": "Results.Fail checks",
-              "nativeQueryRef": "Fail checks",
-              "displayName": "\u2715 Fail"
+              "queryRef": "Results.Checks to chart",
+              "nativeQueryRef": "Checks to chart",
+              "displayName": "Checks"
             }
           ]
         }
@@ -116,7 +116,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Failing checks by area'"
+                  "Value": "'Checks by area: Fail, or the status chosen'"
                 }
               }
             }
@@ -129,7 +129,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Donut of Fail results by area, latest only; the total is in the middle.'"
+                  "Value": "'Donut of Fail results by area, or of the statuses chosen, latest only; the total is in the middle.'"
                 }
               }
             }

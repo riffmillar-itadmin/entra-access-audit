@@ -729,7 +729,95 @@ Describe 'Power BI design' {
         $trend.visual.objects.lineStyles[0].properties.strokeWidth.expr.Literal.Value | Should -Be '3L'
         foreach ($name in 'OverviewByArea', 'OverviewHosts', 'OverviewNotPassing') {
             $v = @($overview | Where-Object name -eq $name)[0]
-            @($v.filterConfig.filters.field.Column.Property) | Should -Contain 'IsLatest' -Because $name
+            @($v.filterConfig.filters.field | ForEach-Object { if ($_.PSObject.Properties['Column']) { $_.Column.Property } }) | Should -Contain 'IsLatest' -Because $name
+        }
+    }
+
+    It 'counts only the latest run in the status tiles (regression: the tiles counted every run)' {
+        $fact = [IO.File]::ReadAllText((Join-Path $Model 'tables/Results.tmdl'))
+        $latest = [regex]::Escape('KEEPFILTERS(Runs[IsLatest] = TRUE())')
+        $count = [regex]::Match($fact, "(?m)^\tmeasure 'Result count' = (.*)$").Groups[1].Value
+        $share = [regex]::Match($fact, "(?m)^\tmeasure '% of checks' = (.*)$").Groups[1].Value
+        ([regex]::Matches($count, $latest)).Count | Should -Be 1
+        ([regex]::Matches($share, $latest)).Count | Should -Be 2
+    }
+
+    It 'shows something on Overview and Findings for every status tile (regression: Pass and Skipped emptied the lists and charts)' {
+        $fact = [IO.File]::ReadAllText((Join-Path $Model 'tables/Results.tmdl'))
+        # The whole Status table, not one column: a visual grouped by status sees its own row as the choice.
+        ([regex]::Matches($fact, [regex]::Escape("COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status'))"))).Count | Should -BeGreaterOrEqual 5
+        $byName = @{}
+        foreach ($v in $DesignVisuals) { $byName[$v.Doc.name] = $v.Doc }
+        foreach ($name in 'OverviewNotPassing', 'FindingsTable', 'OverviewByArea', 'FindingsDonut', 'FindingsDonutTotal') {
+            $filters = @($byName[$name].filterConfig.filters)
+            $columns = @($filters | ForEach-Object { if ($_.field.PSObject.Properties['Column']) { $_.field.Column.Property } })
+            $columns | Should -Not -Contain 'Status' -Because $name
+            $columns | Should -Not -Contain 'Severity' -Because $name
+        }
+        $measureFilter = @{ OverviewNotPassing = 'In first list'; FindingsTable = 'In status list' }
+        foreach ($name in $measureFilter.Keys) {
+            $f = @($byName[$name].filterConfig.filters | Where-Object { $_.field.PSObject.Properties['Measure'] })
+            @($f.field.Measure.Property) | Should -Be @($measureFilter[$name]) -Because $name
+            $f[0].filter.Where[0].Condition.Comparison.Right.Literal.Value | Should -Be '1L'
+        }
+        $series = @($byName['OverviewByArea'].visual.query.queryState.Y.projections.field.Measure.Property)
+        foreach ($m in 'Fail checks', 'Warn checks', 'Error checks', 'Pass checks if chosen', 'Skipped checks if chosen') { $series | Should -Contain $m }
+        foreach ($name in 'FindingsDonut', 'FindingsDonutTotal') {
+            $role = if ($name -eq 'FindingsDonut') { 'Y' } else { 'Data' }
+            @($byName[$name].visual.query.queryState.$role.projections.field.Measure.Property) | Should -Be @('Checks to chart') -Because $name
+        }
+    }
+
+    It 'leaves the rest of Overview alone when a pass rate point is clicked (regression: the click filtered the page and Reset filters left it on)' {
+        $overview = Read-JsonFile (Join-Path $Report 'pages/Overview/page.json')
+        $data = @($DesignVisuals | Where-Object { $_.Page -eq 'Overview' -and $_.Doc.name -ne 'OverviewPassRate' -and
+                $_.Doc.visual.PSObject.Properties['query'] } | ForEach-Object { $_.Doc.name })
+        $data.Count | Should -BeGreaterThan 5
+        foreach ($target in $data) {
+            @($overview.visualInteractions | Where-Object { $_.source -eq 'OverviewPassRate' -and $_.target -eq $target -and $_.type -eq 'NoFilter' }).Count |
+                Should -Be 1 -Because $target
+        }
+    }
+
+    It 'shows every run in Finding detail, not only the filters of the table it came from (regression: the history showed one run)' {
+        (Read-JsonFile (Join-Path $Report 'pages/FindingDetail/page.json')).pageBinding.acceptsFilterContext | Should -Be 'None'
+    }
+
+    It 'gives table measures blank, not 0, for nothing (regression: + 0 listed checks and tenants that never occur together)' {
+        $fact = [IO.File]::ReadAllText((Join-Path $Model 'tables/Results.tmdl'))
+        $zero = @([regex]::Matches($fact, "(?m)^\tmeasure '?([^'=]+?)'? = .*\+ 0$") | ForEach-Object { $_.Groups[1].Value })
+        $zero | Should -Contain 'Result count'
+        foreach ($v in @($DesignVisuals | Where-Object { $_.Doc.visual.visualType -in 'tableEx', 'pivotTable' })) {
+            foreach ($role in $v.Doc.visual.query.queryState.PSObject.Properties) {
+                foreach ($pr in @($role.Value.projections)) {
+                    if ($pr.field.PSObject.Properties['Measure']) { $zero | Should -Not -Contain $pr.field.Measure.Property -Because $v.Doc.name }
+                }
+            }
+        }
+    }
+
+    It 'fits fixed column widths inside each table (regression: tables scrolled sideways)' {
+        $fixed = @($DesignVisuals | Where-Object { $_.Doc.visual.PSObject.Properties['objects'] -and $_.Doc.visual.objects.PSObject.Properties['columnWidth'] })
+        $fixed.Count | Should -BeGreaterOrEqual 4
+        foreach ($v in $fixed) {
+            $sum = ($v.Doc.visual.objects.columnWidth | ForEach-Object { [double]($_.properties.value.expr.Literal.Value -replace 'D$') } | Measure-Object -Sum).Sum
+            $inside = $v.Doc.position.width - 32
+            $sum | Should -BeLessOrEqual ($inside - 12) -Because $v.Doc.name
+            $sum | Should -BeGreaterOrEqual ($inside - 24) -Because $v.Doc.name
+            @($v.Doc.visual.objects.columnWidth).Count | Should -Be @($v.Doc.visual.query.queryState.Values.projections).Count -Because $v.Doc.name
+        }
+    }
+
+    It 'writes the area bar counts in white inside the bars, readable on every status colour (regression: dark counts were hard to read)' {
+        $bars = @($DesignVisuals | Where-Object { $_.Doc.name -eq 'OverviewByArea' })[0].Doc.visual.objects
+        $labels = $bars.labels[0].properties
+        $labels.labelPosition.expr.Literal.Value | Should -Be "'InsideCenter'"
+        $white = $labels.color.solid.color.expr.Literal.Value.Trim("'")
+        $white | Should -Be '#ffffff'
+        $bars.valueAxis[0].properties.show.expr.Literal.Value | Should -Be 'false'
+        foreach ($dp in @($bars.dataPoint)) {
+            $fill = $dp.properties.fill.solid.color.expr.Literal.Value.Trim("'")
+            Get-ContrastRatio $white $fill | Should -BeGreaterOrEqual 4.5 -Because $fill
         }
     }
 

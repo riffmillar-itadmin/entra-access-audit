@@ -79,6 +79,36 @@
               "queryRef": "Results.Error checks",
               "nativeQueryRef": "Error checks",
               "displayName": "! Error"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Results"
+                    }
+                  },
+                  "Property": "Pass checks if chosen"
+                }
+              },
+              "queryRef": "Results.Pass checks if chosen",
+              "nativeQueryRef": "Pass checks if chosen",
+              "displayName": "\u2713 Pass"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Results"
+                    }
+                  },
+                  "Property": "Skipped checks if chosen"
+                }
+              },
+              "queryRef": "Results.Skipped checks if chosen",
+              "nativeQueryRef": "Skipped checks if chosen",
+              "displayName": "\u25cb Skipped"
             }
           ]
         }
@@ -157,6 +187,42 @@
           "selector": {
             "metadata": "Results.Error checks"
           }
+        },
+        {
+          "properties": {
+            "fill": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#08745a'"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "selector": {
+            "metadata": "Results.Pass checks if chosen"
+          }
+        },
+        {
+          "properties": {
+            "fill": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#56657a'"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "selector": {
+            "metadata": "Results.Skipped checks if chosen"
+          }
         }
       ],
       "labels": [
@@ -166,6 +232,24 @@
               "expr": {
                 "Literal": {
                   "Value": "true"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#ffffff'"
+                    }
+                  }
+                }
+              }
+            },
+            "labelPosition": {
+              "expr": {
+                "Literal": {
+                  "Value": "'InsideCenter'"
                 }
               }
             }
@@ -188,6 +272,13 @@
       "valueAxis": [
         {
           "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            },
             "showAxisTitle": {
               "expr": {
                 "Literal": {
@@ -213,7 +304,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Open checks by area'"
+                  "Value": "'Checks by area'"
                 }
               }
             }
@@ -226,7 +317,27 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Stacked bars: Fail, Warn, Error results for each area, latest only.'"
+                  "Value": "'Stacked bars: Fail, Warn and Error results for each area, or the statuses chosen, latest only.'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "subTitle": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Fail, Warn and Error, or the statuses chosen'"
                 }
               }
             }

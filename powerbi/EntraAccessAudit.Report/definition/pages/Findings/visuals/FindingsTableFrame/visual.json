@@ -42,7 +42,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Checks to act on: Fail, Warn, Error'"
+                  "Value": "'Checks: Fail, Warn and Error, or the statuses chosen'"
                 }
               }
             }
