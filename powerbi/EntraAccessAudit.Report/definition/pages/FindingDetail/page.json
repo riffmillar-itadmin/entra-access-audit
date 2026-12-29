@@ -46,5 +46,37 @@
       }
     ]
   },
-  "visibility": "HiddenInViewMode"
+  "visibility": "HiddenInViewMode",
+  "visualInteractions": [
+    {
+      "source": "DetailHistory",
+      "target": "DetailFacts",
+      "type": "NoFilter"
+    },
+    {
+      "source": "DetailEvidence",
+      "target": "DetailFacts",
+      "type": "NoFilter"
+    },
+    {
+      "source": "DetailEvidence",
+      "target": "DetailHistory",
+      "type": "NoFilter"
+    },
+    {
+      "source": "DetailEvidence",
+      "target": "DetailSummary",
+      "type": "NoFilter"
+    },
+    {
+      "source": "DetailSummary",
+      "target": "DetailFacts",
+      "type": "NoFilter"
+    },
+    {
+      "source": "DetailSummary",
+      "target": "DetailHistory",
+      "type": "NoFilter"
+    }
+  ]
 }
