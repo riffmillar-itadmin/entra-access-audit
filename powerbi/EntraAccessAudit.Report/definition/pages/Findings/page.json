@@ -4,5 +4,32 @@
   "displayName": "Findings",
   "displayOption": "FitToPage",
   "height": 720,
-  "width": 1280
+  "width": 1280,
+  "visualInteractions": [
+    {
+      "source": "FindingsDatasets",
+      "target": "FindingsDonut",
+      "type": "DataFilter"
+    },
+    {
+      "source": "FindingsTable",
+      "target": "FindingsDonut",
+      "type": "DataFilter"
+    },
+    {
+      "source": "FindingsDatasets",
+      "target": "FindingsDatasetsEmpty",
+      "type": "NoFilter"
+    },
+    {
+      "source": "FindingsDonut",
+      "target": "FindingsDonutEmpty",
+      "type": "NoFilter"
+    },
+    {
+      "source": "FindingsTable",
+      "target": "FindingsTableEmpty",
+      "type": "NoFilter"
+    }
+  ]
 }

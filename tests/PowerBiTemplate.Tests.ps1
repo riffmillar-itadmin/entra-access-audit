@@ -547,7 +547,8 @@ Describe 'Power BI design' {
         $tiles.Count | Should -Be 2
         foreach ($t in $tiles) {
             $fills = @($t.visual.objects.fillCustom | Where-Object { $_.PSObject.Properties['selector'] })
-            $fills.Count | Should -Be 2 -Because $t.name
+            # At rest, chosen, pointed at and pressed.
+            $fills.Count | Should -Be 4 -Because $t.name
             foreach ($f in $fills) { $f.properties.fillColor.solid.color.expr.Measure.Property | Should -Be 'Tile colour' -Because $t.name }
             @($t.visual.objects.value)[0].properties.fontColor.solid.color.expr.Literal.Value | Should -Be "'#10201a'" -Because $t.name
             @($t.visual.objects.label)[0].properties.fontColor.solid.color.expr.Literal.Value | Should -Be "'#10201a'" -Because $t.name
@@ -666,9 +667,22 @@ Describe 'Power BI design' {
         # The count and share come from Highlight label, and per-item colours carry the state id as Desktop
         # saves them (regression: a data-only selector was ignored and the tiles showed no count or colour).
         $tiles[0].visual.query.queryState.Label.projections[0].field.Measure.Property | Should -Be 'Tile value'
-        # A selected tile keeps a light fill: the fill's show flag sits in its own entry (regression: selected tiles were black).
+        # The fill's show flag sits in its own entry, and each state has its own dark text on the tile's colour
+        # (regression: a selected tile was black in the light theme, and a hovered or selected one unreadable in the dark).
         @(@($tiles[0].visual.objects.fillCustom) | Where-Object { -not $_.PSObject.Properties['selector'] }).Count | Should -Be 1
-        @(@($tiles[0].visual.objects.fillCustom) | Where-Object { $_.PSObject.Properties['selector'] -and $_.selector.id -eq 'selected' }).Count | Should -Be 1
+        foreach ($state in 'selection:selected', 'interaction:hover', 'interaction:press') {
+            foreach ($part in 'value', 'label') {
+                $text = @($tiles[0].visual.objects.$part | Where-Object { $_.selector.id -eq $state })
+                $text.Count | Should -Be 1 -Because "$part $state"
+                $default = @($tiles[0].visual.objects.$part | Where-Object { $_.selector.id -eq 'default' })[0]
+                $text[0].properties.fontColor.solid.color.expr.Literal.Value | Should -Be $default.properties.fontColor.solid.color.expr.Literal.Value
+            }
+            $fill = @($tiles[0].visual.objects.fillCustom | Where-Object { $_.PSObject.Properties['selector'] -and $_.selector.id -eq $state -and $_.selector.PSObject.Properties['data'] })
+            $fill.Count | Should -Be 1 -Because $state
+            $fill[0].properties.fillColor.solid.color.expr.Measure.Property | Should -Be 'Tile colour'
+        }
+        # Desktop ignores a plain "selected" state and falls back to the theme's colours.
+        @($tiles[0].visual.objects.PSObject.Properties.Value | ForEach-Object { $_ } | Where-Object { $_.PSObject.Properties['selector'] -and $_.selector.id -eq 'selected' }).Count | Should -Be 0
         foreach ($entry in @($tiles[0].visual.objects.accentBar) + @($tiles[0].visual.objects.value)) {
             if ($entry.selector.PSObject.Properties['data']) {
                 $entry.selector.id | Should -Be 'default'
@@ -863,6 +877,79 @@ Describe 'Power BI design' {
         @($series | Where-Object Theme) | Should -BeNullOrEmpty
         @($series | Where-Object Value).Count | Should -BeGreaterThan 1
         foreach ($s in @($series | Where-Object Value)) { $light.ContainsKey($s.Value) | Should -BeTrue -Because "$($s.Visual) $($s.Value)" }
+    }
+
+    It 'draws a point at 0% for a run where nothing passed (regression: it was blank, so the graph skipped it)' {
+        $fact = [IO.File]::ReadAllText((Join-Path $Model 'tables/Results.tmdl'))
+        $fact | Should -Match 'RETURN DIVIDE\(passed \+ 0, judged\)'
+    }
+
+    It 'leaves room below 0 on every line chart (regression: points at 0 were cut in half by the axis)' {
+        $lines = @($DesignVisuals | Where-Object { $_.Doc.visual.visualType -eq 'lineChart' } | ForEach-Object Doc)
+        $lines.Count | Should -Be 2
+        $model = ($Tables | ForEach-Object Text) -join "`n"
+        foreach ($doc in $lines) {
+            $start = $doc.visual.objects.valueAxis[0].properties.start.expr
+            if ($start.PSObject.Properties['Literal']) { [double]($start.Literal.Value.TrimEnd('D')) | Should -BeLessThan 0 -Because $doc.name }
+            else { $model | Should -Match "measure '$($start.Measure.Property)' = -0\.\d+ \* MAX\(1, " -Because $doc.name }
+        }
+        $rate = @($lines | Where-Object name -eq 'OverviewPassRate')[0]
+        [double]($rate.visual.objects.valueAxis[0].properties.end.expr.Literal.Value.TrimEnd('D')) | Should -BeGreaterThan 1
+    }
+
+    It 'says why a table or chart is empty (regression: an empty page looked like a fault)' {
+        $data = @($DesignVisuals | Where-Object { $_.Doc.visual.visualType -in 'tableEx', 'pivotTable', 'barChart', 'lineChart', 'donutChart' })
+        $data.Count | Should -Be 12
+        $measures = @($Tables | ForEach-Object { $t = $_; $t.Measures | ForEach-Object { "$($t.Name).$_" } })
+        foreach ($v in $data) {
+            $name = $v.Doc.name
+            $card = @($DesignVisuals | Where-Object { $_.Page -eq $v.Page -and $_.Doc.name -eq "${name}Empty" })
+            $card.Count | Should -Be 1 -Because $name
+            $ref = $card[0].Doc.visual.query.queryState.Data.projections[0].queryRef
+            $ref | Should -BeLike "*.$name empty"
+            $measures | Should -Contain $ref
+            # Behind the visual, which lets it through, and over the same place.
+            $card[0].Doc.position.z | Should -BeLessThan $v.Doc.position.z -Because $name
+            foreach ($side in 'x', 'y', 'width', 'height') { $card[0].Doc.position.$side | Should -Be $v.Doc.position.$side -Because "$name $side" }
+            $v.Doc.visual.visualContainerObjects.background[0].properties.show.expr.Literal.Value | Should -Be 'false' -Because $name
+            # A framed table's message sits in front of its frame.
+            $frame = @($DesignVisuals | Where-Object { $_.Page -eq $v.Page -and $_.Doc.name -eq "${name}Frame" })
+            if ($frame.Count) { $card[0].Doc.position.z | Should -BeGreaterThan $frame[0].Doc.position.z -Because $name }
+        }
+    }
+
+    It 'filters each message as its table or chart is filtered, and never by its own visual''s click' {
+        foreach ($file in Get-ChildItem -LiteralPath (Join-Path $Report 'pages') -Recurse -Filter 'page.json') {
+            $doc = Read-JsonFile $file.FullName
+            $names = @($DesignVisuals | Where-Object Page -eq $file.Directory.Name | ForEach-Object { $_.Doc.name })
+            if (-not @($names | Where-Object { $_ -like '*Empty' }).Count) { continue }
+            $pairs = @($doc.visualInteractions | ForEach-Object { "$($_.source) $($_.target) $($_.type)" })
+            foreach ($i in @($doc.visualInteractions | Where-Object { $_.type -eq 'NoFilter' -and "$($_.target)Empty" -in $names })) { $pairs | Should -Contain "$($i.source) $($i.target)Empty NoFilter" }
+            foreach ($card in @($names | Where-Object { $_ -like '*Empty' })) { $pairs | Should -Contain "$($card -replace 'Empty$', '') $card NoFilter" }
+        }
+    }
+
+    It 'filters a bar or ring chart on a click elsewhere, or leaves it alone, and never only dims it (regression: a dimmed bar beside a message that there were none)' {
+        $charts = @($DesignVisuals | Where-Object { $_.Doc.visual.visualType -in 'barChart', 'donutChart' })
+        $charts.Count | Should -Be 2
+        foreach ($chart in $charts) {
+            $doc = Read-JsonFile (Join-Path $Report "pages/$($chart.Page)/page.json")
+            $sources = @($DesignVisuals | Where-Object { $_.Page -eq $chart.Page -and $_.Doc.name -ne $chart.Doc.name -and $_.Doc.visual.visualType -in 'tableEx', 'pivotTable', 'barChart', 'lineChart', 'donutChart' } | ForEach-Object { $_.Doc.name })
+            $sources.Count | Should -BeGreaterThan 0
+            foreach ($source in $sources) {
+                @($doc.visualInteractions | Where-Object { $_.source -eq $source -and $_.target -eq $chart.Doc.name -and $_.type -in 'DataFilter', 'NoFilter' }).Count | Should -Be 1 -Because "$source to $($chart.Doc.name)"
+            }
+        }
+    }
+
+    It 'never says none for tenants whose data was not collected' {
+        $model = ($Tables | ForEach-Object Text) -join "`n"
+        $empty = @([regex]::Matches($model, "(?s)measure '(\w+) empty' =(.*?)lineageTag"))
+        $empty.Count | Should -Be 12
+        foreach ($m in $empty) {
+            $m.Groups[2].Value | Should -Match '\[(Latest run|Run) gap\]' -Because $m.Groups[1].Value
+            if ($m.Groups[2].Value -match '"No (Fail|high)') { $m.Groups[2].Value | Should -Match '\[Not collected note\]' -Because $m.Groups[1].Value }
+        }
     }
 
     It 'gives every chart and table alt text' {

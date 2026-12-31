@@ -114,14 +114,14 @@
             "start": {
               "expr": {
                 "Literal": {
-                  "Value": "0D"
+                  "Value": "-0.06D"
                 }
               }
             },
             "end": {
               "expr": {
                 "Literal": {
-                  "Value": "1D"
+                  "Value": "1.06D"
                 }
               }
             },
@@ -197,6 +197,19 @@
               "expr": {
                 "Literal": {
                   "Value": "'Line chart of the pass rate for each run date.'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "background": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
                 }
               }
             }

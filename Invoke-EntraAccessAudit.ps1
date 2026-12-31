@@ -247,6 +247,11 @@
                        Finding detail shows the findings and result of
                        the run chosen in its history. README Power BI
                        screenshot retaken.
+    1.6.5  2026-12-30  Power BI: status tiles readable when chosen or
+                       pointed at in the dark theme; a run with no Pass
+                       draws 0%; line charts leave room around 0; every
+                       empty table and chart says why; clicks filter the
+                       area bars and ring rather than dim them.
 #>
 
 [CmdletBinding()]
@@ -263,7 +268,7 @@ param(
 
 Set-StrictMode -Version Latest
 
-$EntraAccessAuditVersion = '1.6.4'
+$EntraAccessAuditVersion = '1.6.5'
 $SnapshotSchemaVersion = 10
 
 # The delegated scopes the collector asks for. All read-only.

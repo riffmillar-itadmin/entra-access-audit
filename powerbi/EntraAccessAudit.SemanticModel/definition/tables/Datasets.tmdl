@@ -6,6 +6,13 @@ table Datasets
 		formatString: 0
 		lineageTag: 0d6d8214-8745-52b0-b4ca-9cdf57294b5b
 
+	/// What FindingsDatasets says when it is empty.
+	measure 'FindingsDatasets empty' =
+			VAR shown = CALCULATE(COUNTROWS(Datasets), KEEPFILTERS(Datasets[Status] <> "Collected"))
+			RETURN IF(shown > 0, "", COALESCE([Run gap], "None: every dataset was collected."))
+		isHidden
+		lineageTag: 684c3382-66fb-5846-8857-7015f86ff232
+
 	column RunKey
 		dataType: string
 		isHidden

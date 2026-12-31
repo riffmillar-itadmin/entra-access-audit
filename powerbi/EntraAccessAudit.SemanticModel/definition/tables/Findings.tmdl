@@ -15,6 +15,13 @@ table Findings
 		isHidden
 		lineageTag: 2fd0071e-6c00-5436-8951-73b5de1896d2
 
+	/// What DetailEvidence says when it is empty.
+	measure 'DetailEvidence empty' =
+			VAR shown = [In evidence]
+			RETURN IF(shown > 0, "", COALESCE([Run gap], IF(ISEMPTY(Results), "No check chosen. Drill through from Overview or Findings to see one.", "No findings listed for this result.")))
+		isHidden
+		lineageTag: 3209bdc5-42b1-5395-9068-efe5335a2c01
+
 	column ResultKey
 		dataType: string
 		isHidden
