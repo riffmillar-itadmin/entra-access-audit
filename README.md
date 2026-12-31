@@ -374,12 +374,13 @@ The template has three pages, plus Finding detail to drill through to:
   share of checks with each result; choose one to filter the page, and the
   reset tile beside them clears every slicer (in Power BI Desktop, Ctrl+click
   a button; a click is enough in the service). Slicers for run date, tenant,
-  area, severity and result sit under the title band and carry over to Findings. Below:
+  area, severity and result sit under the title band; each page keeps its own. Below:
   the pass rate by run date (Pass out of Pass, Fail, Warn and Error, across
   every run, not only the latest; a click on a point leaves the rest of the
   page alone), open checks by area, a row per tenant with its age, version,
   Fail, Warn and Error counts and flags (Stale, Errors, datasets not
-  collected), and the high-severity checks not passing. Choose a status tile,
+  collected), and the high-severity checks not passing (or those of the
+  severity chosen). Choose a status tile,
   Pass or Skipped included, and the chart and the list show the checks with
   that status instead.
   **Fails only** sets the Status slicer and tiles to Fail; **Reset filters**
@@ -389,8 +390,8 @@ The template has three pages, plus Finding detail to drill through to:
   Skipped, E Error). A new release adds checks, and a lapsed licence turns
   checks Skipped, so counts from such runs don't compare one for one; the grid
   shows which checks changed.
-- **Findings.** The same slicers and tiles, failing checks by area, the data
-  each run couldn't collect and why, and every check to act on (Fail, Warn or
+- **Findings.** Its own slicers and tiles, failing checks by area, the data
+  each tenant's latest run couldn't collect and why, and every check to act on (Fail, Warn or
   Error) in the latest runs, worst severity first. A status tile switches the
   ring and the list to the checks with that status. Select a row and choose
   **Finding detail ›** for its Finding detail: the check's result and summary on
@@ -506,6 +507,7 @@ tests and I decide what ships.
 
 | Version | Date | Changes |
 | --- | --- | --- |
+| 1.6.6 | 2026-12-30 | Power BI template fixes found in the file share audit's template. Data not collected on Findings lists each tenant's latest run, as its page says, not every run. Checks to see first follows the severity chosen: with Low chosen it showed nothing. A filter that leaves no check, such as an area with no high-severity check, says "No check matches the filters." rather than that every check was skipped. A report with no datasets no longer adds a blank row. Each page keeps its own slicers and tiles: a slicer set on Overview no longer narrows Findings. Regression tests for each. No audit changes. |
 | 1.6.5 | 2026-12-30 | Power BI template fixes. A status tile that is chosen, pointed at or pressed keeps its own colour and dark text, so it stays readable in the dark theme. A run where nothing passed draws its pass rate at 0% instead of leaving a gap, and the line charts leave a little room below 0 (and above 100%), so those points aren't cut in half. Every table and chart that has nothing to show says why, such as no reports loaded, no run matching the filters or no check with the status chosen. A click in a table filters Checks by area and the Findings ring, rather than only dimming their bars. Regression tests for each. No audit changes. |
 | 1.6.4 | 2026-12-28 | Power BI template fix: a click on a row or bar in Overview's latest-run visuals (checks by area, the tenant table, checks to see first) no longer cuts the pass rate trend to one or two dates; slicers still narrow it. On Finding detail, choosing an older run in the history shows that run's result and findings, which stayed empty before. The README's Power BI screenshot is retaken from the current template, so its tiles count the latest runs. No audit changes. |
 | 1.6.3 | 2026-12-28 | Power BI template fixes. The status tiles count each tenant's latest run, not every run. Choosing the Pass or Skipped tile no longer empties the Overview and Findings lists and charts: they show the checks with the statuses chosen. A click on a pass rate point no longer filters the rest of Overview. Finding detail shows the check's result in every run, not only the run of the row it was opened from. Checks to see first lists only checks that occur in a tenant. Tables fit their cards without scrolling sideways, and the area bar counts are white inside the bars. Regression tests for each. The README shows the Awesome PowerShell Modules badge. No audit changes. |

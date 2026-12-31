@@ -89,11 +89,6 @@
           }
         }
       ]
-    },
-    "syncGroup": {
-      "groupName": "audit-status",
-      "fieldChanges": true,
-      "filterChanges": true
     }
   }
 }

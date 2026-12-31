@@ -89,11 +89,6 @@
           }
         }
       ]
-    },
-    "syncGroup": {
-      "groupName": "audit-area",
-      "fieldChanges": true,
-      "filterChanges": true
     }
   }
 }

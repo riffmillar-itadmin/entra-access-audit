@@ -135,7 +135,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'High severity, not passing; or every check with the status chosen'"
+                  "Value": "'High severity, not passing; or the severity or status chosen'"
                 }
               }
             }
