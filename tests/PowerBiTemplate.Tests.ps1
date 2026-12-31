@@ -659,7 +659,7 @@ Describe 'Power BI design' {
         @($ds.visual.visualContainerObjects.subTitle)[0].properties.text.expr.Literal.Value | Should -Be "'The checks that need it are Skipped'"
     }
 
-    It 'shows status tiles, a reset tile and synced slicers on <_>' -ForEach @('Overview', 'Findings') {
+    It 'shows status tiles, a reset tile and slicers on <_>' -ForEach @('Overview', 'Findings') {
         $onPage = @($DesignVisuals | Where-Object Page -eq $_ | ForEach-Object Doc)
         $tiles = @($onPage | Where-Object { $_.visual.visualType -eq 'advancedSlicerVisual' })
         $tiles.Count | Should -Be 1
@@ -695,7 +695,6 @@ Describe 'Power BI design' {
         @($reset[0].visual.objects.text)[1].properties.text.expr.Measure.Property | Should -Be 'Reset label'
         $slicers = @($onPage | Where-Object { $_.visual.visualType -eq 'slicer' })
         $slicers.Count | Should -BeGreaterOrEqual 5
-        foreach ($s in $slicers) { $s.visual.syncGroup.groupName | Should -Match '^audit-' -Because $s.name }
     }
 
     It 'points every bookmark button at a bookmark, and every bookmark at visuals that exist' {
@@ -950,6 +949,39 @@ Describe 'Power BI design' {
             $m.Groups[2].Value | Should -Match '\[(Latest run|Run) gap\]' -Because $m.Groups[1].Value
             if ($m.Groups[2].Value -match '"No (Fail|high)') { $m.Groups[2].Value | Should -Match '\[Not collected note\]' -Because $m.Groups[1].Value }
         }
+    }
+
+    It 'keeps each page''s filters to itself (regression: a slicer set on Overview narrowed Findings)' {
+        $slicers = @($DesignVisuals | Where-Object { $_.Doc.visual.visualType -in 'slicer', 'advancedSlicerVisual' })
+        $slicers.Count | Should -BeGreaterOrEqual 12
+        foreach ($s in $slicers) { $s.Doc.visual.PSObject.Properties['syncGroup'] | Should -BeNullOrEmpty -Because $s.Doc.name }
+    }
+
+    It 'lists the data each tenant''s latest run did not collect, not every run''s (regression: older runs'' gaps were listed too)' {
+        $doc = @($DesignVisuals | Where-Object { $_.Doc.name -eq 'FindingsDatasets' })[0].Doc
+        @($doc.filterConfig.filters | Where-Object { $_.field.PSObject.Properties['Column'] -and $_.field.Column.Property -eq 'IsLatest' }).Count | Should -Be 1
+        $text = [IO.File]::ReadAllText((Join-Path $Model 'tables/Datasets.tmdl'))
+        [regex]::Match($text, "(?s)measure 'FindingsDatasets empty' =(.*?)lineageTag").Groups[1].Value | Should -Match ([regex]::Escape('KEEPFILTERS(Runs[IsLatest] = TRUE())'))
+    }
+
+    It 'adds no blank dataset for a report with none (regression: an empty nested table expands to one row of nulls)' {
+        [IO.File]::ReadAllText((Join-Path $Model 'tables/Datasets.tmdl')) | Should -Match 'Expanded = Table\.SelectRows\(Every, each \[Dataset\] <> null\)'
+    }
+
+    It 'follows the severity chosen in Checks to see first (regression: with Low chosen the list was empty)' {
+        $text = [IO.File]::ReadAllText((Join-Path $Model 'tables/Results.tmdl'))
+        foreach ($name in 'In first list', 'OverviewNotPassing empty') {
+            [regex]::Match($text, "(?s)measure '$name' =(.*?)lineageTag").Groups[1].Value | Should -Match 'ISFILTERED\(Results\[Severity\]\)' -Because $name
+        }
+    }
+
+    It 'says no check matches before it says all were skipped (regression: an area with no high-severity check read as all skipped)' {
+        $text = [IO.File]::ReadAllText((Join-Path $Model 'tables/Results.tmdl'))
+        $skipped = @([regex]::Matches($text, '"No check could be judged: all skipped\."'))
+        $skipped.Count | Should -Be 5
+        @([regex]::Matches($text, '"No check matches the filters\.", IF\(ISBLANK\(')).Count | Should -Be $skipped.Count
+        # DAX refuses COALESCE with one value, and Desktop only says so once the page is open.
+        $text | Should -Not -Match 'COALESCE\(\[[^\],]+\]\)'
     }
 
     It 'gives every chart and table alt text' {

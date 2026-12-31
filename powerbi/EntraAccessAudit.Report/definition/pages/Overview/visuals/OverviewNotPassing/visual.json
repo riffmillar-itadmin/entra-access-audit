@@ -254,7 +254,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'High-severity checks that are Fail, Warn or Error on the latest runs, or every check with the statuses chosen. Drill through to Finding detail.'"
+                  "Value": "'High-severity checks that are Fail, Warn or Error on the latest runs, or those with the severities or statuses chosen. Drill through to Finding detail.'"
                 }
               }
             }

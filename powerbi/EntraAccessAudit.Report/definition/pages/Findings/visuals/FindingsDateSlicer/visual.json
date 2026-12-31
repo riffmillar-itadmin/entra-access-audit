@@ -69,11 +69,6 @@
           }
         }
       ]
-    },
-    "syncGroup": {
-      "groupName": "audit-date",
-      "fieldChanges": true,
-      "filterChanges": true
     }
   }
 }

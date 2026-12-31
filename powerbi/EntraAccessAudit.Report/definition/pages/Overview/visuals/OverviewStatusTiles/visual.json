@@ -729,11 +729,6 @@
           }
         }
       ]
-    },
-    "syncGroup": {
-      "groupName": "audit-status-tiles",
-      "fieldChanges": true,
-      "filterChanges": true
     }
   }
 }

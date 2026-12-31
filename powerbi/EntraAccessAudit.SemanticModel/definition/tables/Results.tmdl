@@ -164,10 +164,10 @@ table Results
 		isHidden
 		lineageTag: 4bee4374-fb55-53c5-84e4-e7b271bc0328
 
-	/// 1 for high-severity Fail, Warn and Error, or for every check with the statuses chosen. A visual filter, never a column.
+	/// 1 for high-severity Fail, Warn and Error, for those of the severities chosen, or for every check with the statuses chosen. A visual filter, never a column.
 	measure 'In first list' =
 			VAR chosen = COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status'))
-			VAR toShow = IF(chosen, COUNTROWS(Results), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Results[Status] IN { "Fail", "Warn", "Error" }), KEEPFILTERS(Results[Severity] = "High")))
+			VAR toShow = IF(chosen, COUNTROWS(Results), IF(ISFILTERED(Results[Severity]), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Results[Status] IN { "Fail", "Warn", "Error" })), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Results[Status] IN { "Fail", "Warn", "Error" }), KEEPFILTERS(Results[Severity] = "High"))))
 			RETURN IF(toShow > 0, 1)
 		formatString: 0
 		isHidden
@@ -190,35 +190,35 @@ table Results
 	/// What OverviewPassRate says when it is empty.
 	measure 'OverviewPassRate empty' =
 			VAR shown = IF(ISBLANK([Pass rate]), 0, 1)
-			RETURN IF(shown > 0, "", COALESCE([Run gap], IF(ISBLANK(CALCULATE(COUNTROWS(Results), REMOVEFILTERS('Status'), Results[Status] IN { "Pass", "Fail", "Warn", "Error" })), "No check could be judged: all skipped."), "No pass rate for these runs."))
+			RETURN IF(shown > 0, "", COALESCE([Run gap], IF(ISBLANK(CALCULATE(COUNTROWS(Results), REMOVEFILTERS('Status'))), "No check matches the filters.", IF(ISBLANK(CALCULATE(COUNTROWS(Results), REMOVEFILTERS('Status'), Results[Status] IN { "Pass", "Fail", "Warn", "Error" })), "No check could be judged: all skipped.")), "No pass rate for these runs."))
 		isHidden
 		lineageTag: 2cbe7f26-e887-57c5-ab3d-97e493b86bbb
 
 	/// What OverviewByArea says when it is empty.
 	measure 'OverviewByArea empty' =
 			VAR shown = IF(COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status')), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE())), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), KEEPFILTERS(Results[Status] IN { "Fail", "Warn", "Error" })))
-			RETURN IF(shown > 0, "", COALESCE([Latest run gap], IF(NOT (COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status'))), IF(ISBLANK(CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), REMOVEFILTERS('Status'), Results[Status] IN { "Pass", "Fail", "Warn", "Error" })), "No check could be judged: all skipped.")), IF(COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status')), "No check has the status chosen.", "No Fail, Warn or Error.") & [Not collected note]))
+			RETURN IF(shown > 0, "", COALESCE([Latest run gap], IF(NOT (COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status'))), IF(ISBLANK(CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), REMOVEFILTERS('Status'))), "No check matches the filters.", IF(ISBLANK(CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), REMOVEFILTERS('Status'), Results[Status] IN { "Pass", "Fail", "Warn", "Error" })), "No check could be judged: all skipped."))), IF(COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status')), "No check has the status chosen.", "No Fail, Warn or Error.") & [Not collected note]))
 		isHidden
 		lineageTag: 13732f4d-23a4-5ee3-bd0b-893a81c089e2
 
 	/// What OverviewNotPassing says when it is empty.
 	measure 'OverviewNotPassing empty' =
-			VAR shown = IF(COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status')), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE())), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), KEEPFILTERS(Results[Status] IN { "Fail", "Warn", "Error" }), KEEPFILTERS(Results[Severity] = "High")))
-			RETURN IF(shown > 0, "", COALESCE([Latest run gap], IF(NOT (COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status'))), IF(ISBLANK(CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), REMOVEFILTERS('Status'), Results[Status] IN { "Pass", "Fail", "Warn", "Error" })), "No check could be judged: all skipped.")), IF(COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status')), "No check has the status chosen.", "No high-severity Fail, Warn or Error.") & [Not collected note]))
+			VAR shown = IF(COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status')) || ISFILTERED(Results[Severity]), IF(COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status')), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE())), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), KEEPFILTERS(Results[Status] IN { "Fail", "Warn", "Error" }))), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), KEEPFILTERS(Results[Status] IN { "Fail", "Warn", "Error" }), KEEPFILTERS(Results[Severity] = "High")))
+			RETURN IF(shown > 0, "", COALESCE([Latest run gap], IF(NOT (COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status'))), IF(ISBLANK(CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), REMOVEFILTERS('Status'))), "No check matches the filters.", IF(ISBLANK(CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), REMOVEFILTERS('Status'), Results[Status] IN { "Pass", "Fail", "Warn", "Error" })), "No check could be judged: all skipped."))), IF(COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status')), "No check has the status chosen.", IF(ISFILTERED(Results[Severity]), "No Fail, Warn or Error of the severity chosen.", "No high-severity Fail, Warn or Error.") & [Not collected note])))
 		isHidden
 		lineageTag: a773439b-1d35-56eb-97f0-eee2d3c89d9b
 
 	/// What FindingsDonut says when it is empty.
 	measure 'FindingsDonut empty' =
 			VAR shown = CALCULATE([Checks to chart], KEEPFILTERS(Runs[IsLatest] = TRUE()))
-			RETURN IF(shown > 0, "", COALESCE([Latest run gap], IF(NOT (COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status'))), IF(ISBLANK(CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), REMOVEFILTERS('Status'), Results[Status] IN { "Pass", "Fail", "Warn", "Error" })), "No check could be judged: all skipped.")), IF(COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status')), "No check has the status chosen.", "No Fail.") & [Not collected note]))
+			RETURN IF(shown > 0, "", COALESCE([Latest run gap], IF(NOT (COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status'))), IF(ISBLANK(CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), REMOVEFILTERS('Status'))), "No check matches the filters.", IF(ISBLANK(CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), REMOVEFILTERS('Status'), Results[Status] IN { "Pass", "Fail", "Warn", "Error" })), "No check could be judged: all skipped."))), IF(COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status')), "No check has the status chosen.", "No Fail.") & [Not collected note]))
 		isHidden
 		lineageTag: 7478cbf7-3710-577e-b91f-70a8253b88fb
 
 	/// What FindingsTable says when it is empty.
 	measure 'FindingsTable empty' =
 			VAR shown = IF(COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status')), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE())), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), KEEPFILTERS(Results[Status] IN { "Fail", "Warn", "Error" })))
-			RETURN IF(shown > 0, "", COALESCE([Latest run gap], IF(NOT (COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status'))), IF(ISBLANK(CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), REMOVEFILTERS('Status'), Results[Status] IN { "Pass", "Fail", "Warn", "Error" })), "No check could be judged: all skipped.")), IF(COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status')), "No check has the status chosen.", "No Fail, Warn or Error.") & [Not collected note]))
+			RETURN IF(shown > 0, "", COALESCE([Latest run gap], IF(NOT (COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status'))), IF(ISBLANK(CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), REMOVEFILTERS('Status'))), "No check matches the filters.", IF(ISBLANK(CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), REMOVEFILTERS('Status'), Results[Status] IN { "Pass", "Fail", "Warn", "Error" })), "No check could be judged: all skipped."))), IF(COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status')), "No check has the status chosen.", "No Fail, Warn or Error.") & [Not collected note]))
 		isHidden
 		lineageTag: 705a779a-5aeb-5ee3-a61e-276a01c9287e
 

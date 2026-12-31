@@ -8,8 +8,8 @@ table Datasets
 
 	/// What FindingsDatasets says when it is empty.
 	measure 'FindingsDatasets empty' =
-			VAR shown = CALCULATE(COUNTROWS(Datasets), KEEPFILTERS(Datasets[Status] <> "Collected"))
-			RETURN IF(shown > 0, "", COALESCE([Run gap], "None: every dataset was collected."))
+			VAR shown = CALCULATE(COUNTROWS(Datasets), KEEPFILTERS(Runs[IsLatest] = TRUE()), KEEPFILTERS(Datasets[Status] <> "Collected"))
+			RETURN IF(shown > 0, "", COALESCE([Latest run gap], IF(ISBLANK(CALCULATE(COUNTROWS(Datasets), KEEPFILTERS(Runs[IsLatest] = TRUE()))), "These reports don't say what was collected."), "None: every dataset was collected."))
 		isHidden
 		lineageTag: 684c3382-66fb-5846-8857-7015f86ff232
 
@@ -59,7 +59,9 @@ table Datasets
 		source =
 				let
 				    Rows = Table.AddColumn(Reports, "Rows", each Record.ToTable(Record.FieldOrDefault([Doc], "Datasets", []))),
-				    Expanded = Table.ExpandTableColumn(Table.SelectColumns(Rows, {"RunKey", "Rows"}), "Rows", {"Name", "Value"}, {"Dataset", "Value"}),
+				    // An empty nested table expands to one row of nulls: a blank dataset.
+				    Every = Table.ExpandTableColumn(Table.SelectColumns(Rows, {"RunKey", "Rows"}), "Rows", {"Name", "Value"}, {"Dataset", "Value"}),
+				    Expanded = Table.SelectRows(Every, each [Dataset] <> null),
 				    Fields = Table.ExpandRecordColumn(Expanded, "Value", {"Status", "Items", "Reason"}),
 				    Typed = Table.TransformColumnTypes(Fields, {
 				        {"RunKey", type text}, {"Dataset", type text}, {"Status", type text}, {"Items", Int64.Type}, {"Reason", type text}})

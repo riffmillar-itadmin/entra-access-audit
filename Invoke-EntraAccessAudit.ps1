@@ -252,6 +252,11 @@
                        draws 0%; line charts leave room around 0; every
                        empty table and chart says why; clicks filter the
                        area bars and ring rather than dim them.
+    1.6.6  2026-12-30  Power BI: Data not collected shows the latest runs;
+                       Checks to see first follows the severity chosen;
+                       "No check matches the filters" before "all
+                       skipped"; no blank dataset row; slicers no longer
+                       synced between Overview and Findings.
 #>
 
 [CmdletBinding()]
@@ -268,7 +273,7 @@ param(
 
 Set-StrictMode -Version Latest
 
-$EntraAccessAuditVersion = '1.6.5'
+$EntraAccessAuditVersion = '1.6.6'
 $SnapshotSchemaVersion = 10
 
 # The delegated scopes the collector asks for. All read-only.
