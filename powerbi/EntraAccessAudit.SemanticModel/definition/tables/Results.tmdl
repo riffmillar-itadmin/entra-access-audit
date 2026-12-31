@@ -36,11 +36,11 @@ table Results
 		formatString: 0%
 		lineageTag: f88ada99-7df0-567a-bca3-c5e1cb6ef029
 
-	/// Pass out of Pass, Fail, Warn, Error. Skipped and other states are left out; a status filter doesn't change it.
+	/// Pass out of Pass, Fail, Warn, Error; 0% when nothing passed, not blank. Skipped and other states are left out; a status filter doesn't change it.
 	measure 'Pass rate' =
 			VAR passed = CALCULATE(COUNTROWS(Results), REMOVEFILTERS('Status'), Results[Status] = "Pass")
 			VAR judged = CALCULATE(COUNTROWS(Results), REMOVEFILTERS('Status'), Results[Status] IN { "Pass", "Fail", "Warn", "Error" })
-			RETURN DIVIDE(passed, judged)
+			RETURN DIVIDE(passed + 0, judged)
 		formatString: 0.0%
 		lineageTag: 0a9515e0-26d2-5296-b927-04273ec37762
 
@@ -181,6 +181,74 @@ table Results
 		formatString: 0
 		isHidden
 		lineageTag: cffb612e-da3b-5564-80f1-fcda8b0dc544
+
+	/// Where the trend counts axis starts: a little below 0, so points at 0 show whole.
+	measure 'Count axis start' = -0.06 * MAX(1, MAXX(ALLSELECTED(Runs[CollectedUtc]), MAX(MAX([Fail checks], [Warn checks]), MAX([Skipped checks], [Error checks]))))
+		isHidden
+		lineageTag: 533283ab-87e6-5dad-9db3-d2b355818cfe
+
+	/// What OverviewPassRate says when it is empty.
+	measure 'OverviewPassRate empty' =
+			VAR shown = IF(ISBLANK([Pass rate]), 0, 1)
+			RETURN IF(shown > 0, "", COALESCE([Run gap], IF(ISBLANK(CALCULATE(COUNTROWS(Results), REMOVEFILTERS('Status'), Results[Status] IN { "Pass", "Fail", "Warn", "Error" })), "No check could be judged: all skipped."), "No pass rate for these runs."))
+		isHidden
+		lineageTag: 2cbe7f26-e887-57c5-ab3d-97e493b86bbb
+
+	/// What OverviewByArea says when it is empty.
+	measure 'OverviewByArea empty' =
+			VAR shown = IF(COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status')), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE())), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), KEEPFILTERS(Results[Status] IN { "Fail", "Warn", "Error" })))
+			RETURN IF(shown > 0, "", COALESCE([Latest run gap], IF(NOT (COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status'))), IF(ISBLANK(CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), REMOVEFILTERS('Status'), Results[Status] IN { "Pass", "Fail", "Warn", "Error" })), "No check could be judged: all skipped.")), IF(COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status')), "No check has the status chosen.", "No Fail, Warn or Error.") & [Not collected note]))
+		isHidden
+		lineageTag: 13732f4d-23a4-5ee3-bd0b-893a81c089e2
+
+	/// What OverviewNotPassing says when it is empty.
+	measure 'OverviewNotPassing empty' =
+			VAR shown = IF(COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status')), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE())), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), KEEPFILTERS(Results[Status] IN { "Fail", "Warn", "Error" }), KEEPFILTERS(Results[Severity] = "High")))
+			RETURN IF(shown > 0, "", COALESCE([Latest run gap], IF(NOT (COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status'))), IF(ISBLANK(CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), REMOVEFILTERS('Status'), Results[Status] IN { "Pass", "Fail", "Warn", "Error" })), "No check could be judged: all skipped.")), IF(COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status')), "No check has the status chosen.", "No high-severity Fail, Warn or Error.") & [Not collected note]))
+		isHidden
+		lineageTag: a773439b-1d35-56eb-97f0-eee2d3c89d9b
+
+	/// What FindingsDonut says when it is empty.
+	measure 'FindingsDonut empty' =
+			VAR shown = CALCULATE([Checks to chart], KEEPFILTERS(Runs[IsLatest] = TRUE()))
+			RETURN IF(shown > 0, "", COALESCE([Latest run gap], IF(NOT (COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status'))), IF(ISBLANK(CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), REMOVEFILTERS('Status'), Results[Status] IN { "Pass", "Fail", "Warn", "Error" })), "No check could be judged: all skipped.")), IF(COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status')), "No check has the status chosen.", "No Fail.") & [Not collected note]))
+		isHidden
+		lineageTag: 7478cbf7-3710-577e-b91f-70a8253b88fb
+
+	/// What FindingsTable says when it is empty.
+	measure 'FindingsTable empty' =
+			VAR shown = IF(COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status')), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE())), CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), KEEPFILTERS(Results[Status] IN { "Fail", "Warn", "Error" })))
+			RETURN IF(shown > 0, "", COALESCE([Latest run gap], IF(NOT (COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status'))), IF(ISBLANK(CALCULATE(COUNTROWS(Results), KEEPFILTERS(Runs[IsLatest] = TRUE()), REMOVEFILTERS('Status'), Results[Status] IN { "Pass", "Fail", "Warn", "Error" })), "No check could be judged: all skipped.")), IF(COUNTROWS(ALLSELECTED('Status')) < COUNTROWS(ALL('Status')), "No check has the status chosen.", "No Fail, Warn or Error.") & [Not collected note]))
+		isHidden
+		lineageTag: 705a779a-5aeb-5ee3-a61e-276a01c9287e
+
+	/// What TrendsCounts says when it is empty.
+	measure 'TrendsCounts empty' =
+			VAR shown = COUNTROWS(Results)
+			RETURN IF(shown > 0, "", COALESCE([Run gap], "No results in these runs."))
+		isHidden
+		lineageTag: 83731745-1ffb-5522-a135-b318d1bcca19
+
+	/// What TrendsGrid says when it is empty.
+	measure 'TrendsGrid empty' =
+			VAR shown = COUNTROWS(Results)
+			RETURN IF(shown > 0, "", COALESCE([Run gap], "No results in these runs."))
+		isHidden
+		lineageTag: b48d124e-a966-5296-ac2b-407f02f0d367
+
+	/// What DetailHistory says when it is empty.
+	measure 'DetailHistory empty' =
+			VAR shown = COUNTROWS(Results)
+			RETURN IF(shown > 0, "", COALESCE([Run gap], "No check chosen. Drill through from Overview or Findings to see one."))
+		isHidden
+		lineageTag: 8a130051-66d6-5202-a53e-31e35b4aa565
+
+	/// What DetailSummary says when it is empty.
+	measure 'DetailSummary empty' =
+			VAR shown = [In summary]
+			RETURN IF(shown > 0, "", COALESCE([Run gap], "No check chosen. Drill through from Overview or Findings to see one."))
+		isHidden
+		lineageTag: 74d781bd-a40d-5290-ad49-1347d76eb355
 
 	column ResultKey
 		dataType: string

@@ -65,5 +65,17 @@
         "isLockedInViewMode": true
       }
     ]
-  }
+  },
+  "visualInteractions": [
+    {
+      "source": "TrendsCounts",
+      "target": "TrendsCountsEmpty",
+      "type": "NoFilter"
+    },
+    {
+      "source": "TrendsGrid",
+      "target": "TrendsGridEmpty",
+      "type": "NoFilter"
+    }
+  ]
 }

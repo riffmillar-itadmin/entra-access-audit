@@ -10,6 +10,33 @@ table Runs
 		formatString: 0
 		lineageTag: b0a307ab-c1a6-523f-87fd-8f8cac9776fb
 
+	/// Why a visual that reads every run is empty; blank when there are runs.
+	measure 'Run gap' =
+			SWITCH(TRUE(),
+				ISEMPTY(ALL(Runs)), "No reports loaded. Set ReportFolder, then refresh.",
+				ISEMPTY(Runs), "No run matches the filters.")
+		isHidden
+		lineageTag: 9165dc46-6452-519c-932d-7128ef603b3a
+
+	/// Why a visual that reads the latest runs is empty; blank when there are some.
+	measure 'Latest run gap' = COALESCE([Run gap], IF(ISBLANK(CALCULATE(COUNTROWS(Runs), KEEPFILTERS(Runs[IsLatest] = TRUE()))), "No tenant's latest run matches the filters."))
+		isHidden
+		lineageTag: 0b1c3cca-9272-5dfb-9e0b-a1313e117ccf
+
+	/// How many tenants a "none" doesn't speak for: their latest run missed a dataset.
+	measure 'Not collected note' =
+			VAR missed = CALCULATE(COUNTROWS(Runs), KEEPFILTERS(Runs[IsLatest] = TRUE()), KEEPFILTERS(Runs[NotCollected] > 0))
+			RETURN IF(missed > 0, " " & missed & IF(missed = 1, " tenant", " tenants") & " had data not collected.", "")
+		isHidden
+		lineageTag: 6ba299de-9aef-557c-8499-3da3e26cb8a3
+
+	/// What OverviewHosts says when it is empty.
+	measure 'OverviewHosts empty' =
+			VAR shown = CALCULATE(COUNTROWS(Runs), KEEPFILTERS(Runs[IsLatest] = TRUE()))
+			RETURN IF(shown > 0, "", COALESCE([Latest run gap], "No tenant to show."))
+		isHidden
+		lineageTag: 7a85992f-d146-51a9-9be6-a74eea42f70e
+
 	column RunKey
 		dataType: string
 		isHidden

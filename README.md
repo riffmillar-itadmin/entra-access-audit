@@ -397,6 +397,11 @@ The template has three pages, plus Finding detail to drill through to:
   each tenant's latest run, the accounts, apps, policies or settings it named,
   and its result in every run.
 
+A table or chart with nothing to show says why in its place: no reports
+loaded, no run matching the filters, no check with the status chosen, or
+nothing failing (and how many tenants had data that wasn't collected, so a
+"none" isn't read as a clean bill).
+
 ![Power BI template: the Overview page for the fictional Westmark tenant](docs/images/powerbi-overview.png)
 
 Like the audit's own reports, the template shows counts and results and never
@@ -501,6 +506,7 @@ tests and I decide what ships.
 
 | Version | Date | Changes |
 | --- | --- | --- |
+| 1.6.5 | 2026-12-30 | Power BI template fixes. A status tile that is chosen, pointed at or pressed keeps its own colour and dark text, so it stays readable in the dark theme. A run where nothing passed draws its pass rate at 0% instead of leaving a gap, and the line charts leave a little room below 0 (and above 100%), so those points aren't cut in half. Every table and chart that has nothing to show says why, such as no reports loaded, no run matching the filters or no check with the status chosen. A click in a table filters Checks by area and the Findings ring, rather than only dimming their bars. Regression tests for each. No audit changes. |
 | 1.6.4 | 2026-12-28 | Power BI template fix: a click on a row or bar in Overview's latest-run visuals (checks by area, the tenant table, checks to see first) no longer cuts the pass rate trend to one or two dates; slicers still narrow it. On Finding detail, choosing an older run in the history shows that run's result and findings, which stayed empty before. The README's Power BI screenshot is retaken from the current template, so its tiles count the latest runs. No audit changes. |
 | 1.6.3 | 2026-12-28 | Power BI template fixes. The status tiles count each tenant's latest run, not every run. Choosing the Pass or Skipped tile no longer empties the Overview and Findings lists and charts: they show the checks with the statuses chosen. A click on a pass rate point no longer filters the rest of Overview. Finding detail shows the check's result in every run, not only the run of the row it was opened from. Checks to see first lists only checks that occur in a tenant. Tables fit their cards without scrolling sideways, and the area bar counts are white inside the bars. Regression tests for each. The README shows the Awesome PowerShell Modules badge. No audit changes. |
 | 1.6.2 | 2026-12-27 | The README screenshot of the HTML report is retaken from the current version, so it shows all 55 checks and the result tiles that filter them. No audit changes. |

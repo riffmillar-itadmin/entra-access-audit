@@ -77,6 +77,36 @@
       "source": "DetailSummary",
       "target": "DetailHistory",
       "type": "NoFilter"
+    },
+    {
+      "source": "DetailEvidence",
+      "target": "DetailHistoryEmpty",
+      "type": "NoFilter"
+    },
+    {
+      "source": "DetailEvidence",
+      "target": "DetailSummaryEmpty",
+      "type": "NoFilter"
+    },
+    {
+      "source": "DetailSummary",
+      "target": "DetailHistoryEmpty",
+      "type": "NoFilter"
+    },
+    {
+      "source": "DetailEvidence",
+      "target": "DetailEvidenceEmpty",
+      "type": "NoFilter"
+    },
+    {
+      "source": "DetailHistory",
+      "target": "DetailHistoryEmpty",
+      "type": "NoFilter"
+    },
+    {
+      "source": "DetailSummary",
+      "target": "DetailSummaryEmpty",
+      "type": "NoFilter"
     }
   ]
 }
